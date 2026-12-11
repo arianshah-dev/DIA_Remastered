@@ -814,11 +814,29 @@ app_init (int argc, char **argv)
   debug_break ();
 
   if (object_get_type ("Standard - Box") == NULL) {
-    message_error (_("Couldn't find standard objects when looking for "
-                     "object-libs; exiting..."));
+    char *lib_dir = dia_get_lib_directory ();
+
     g_critical (_("Couldn't find standard objects when looking for "
                   "object-libs in “%s”; exiting..."),
-                dia_get_lib_directory ());
+                lib_dir);
+    if (dia_is_interactive) {
+      /* a dialog that waits to be read: the program ends right after */
+      GtkWidget *dialog;
+
+      app_splash_done ();
+      dialog = gtk_message_dialog_new (NULL, GTK_DIALOG_MODAL,
+                                       GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
+                                       _("Couldn't find standard objects when looking for "
+                                         "object-libs in “%s”; exiting..."),
+                                       lib_dir);
+      gtk_window_set_title (GTK_WINDOW (dialog), g_get_application_name ());
+      gtk_dialog_run (GTK_DIALOG (dialog));
+      gtk_widget_destroy (dialog);
+    } else {
+      message_error (_("Couldn't find standard objects when looking for "
+                       "object-libs; exiting..."));
+    }
+    g_free (lib_dir);
     exit (1);
   }
 

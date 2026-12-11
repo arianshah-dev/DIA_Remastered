@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shape xmlns="http://www.daa.com.au/~james/dia-shape-ns" xmlns:svg="http://www.w3.org/2000/svg">
+  <name>Netzwerk - Switch 24 Port</name>
+  <icon>switch24.png</icon>
+  <connections>
+    <point x="0" y="1"/>
+    <point x="6" y="1"/>
+    <point x="3" y="0"/>
+    <point x="3" y="2" main="yes"/>
+  </connections>
+  <aspectratio type="fixed"/>
+  <textbox x1="0.5" y1="0.4" x2="5.5" y2="1.4" resize="no" align="center"/>
+  <svg:svg width="6" height="2">
+    <svg:rect x="0" y="0" width="6" height="2" style="fill: #dde6f0; stroke: #000000; stroke-width: 0.1"/>
+    <svg:line x1="0.5" y1="1.6" x2="5.5" y2="1.6" style="stroke: #404040; stroke-width: 0.05; stroke-dasharray: 0.2"/>
+    <svg:circle cx="0.4" cy="0.4" r="0.15" style="fill: #00c000; stroke-width: 0.02"/>
+    <svg:path d="M 1,1.75 L 1.5,1.75 L 1.5,1.9 L 1,1.9 Z" style="fill: #000000"/>
+    <svg:text x="5.6" y="0.5" style="font-size: 0.3">24</svg:text>
+  </svg:svg>
+</shape>

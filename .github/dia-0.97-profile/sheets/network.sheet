@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<sheet xmlns="http://www.lysator.liu.se/~alla/dia/dia-sheet-ns">
+  <!--Dies ist eine von Dia 0.97 mit dem Bogen-Editor geänderte Kopie-->
+  <name>Network</name>
+  <name xml:lang="de">Netzwerk</name>
+  <name xml:lang="fr">Réseau</name>
+  <description>Objects to design network diagrams with</description>
+  <description xml:lang="de">Objekte zum Zeichnen von Netzwerkdiagrammen</description>
+  <contents>
+    <object name="Network - General Computer (Tower)">
+      <description>Computer</description>
+      <description xml:lang="de">Computer</description>
+    </object>
+    <object name="Netzwerk - Switch 24 Port">
+      <description>Switch 24 Port</description>
+    </object>
+    <object name="Network - General Monitor (With Stand)">
+      <description>Monitor</description>
+      <description xml:lang="de">Bildschirm</description>
+    </object>
+    <object name="Network - Bus">
+      <description>Ethernet bus</description>
+      <description xml:lang="de">Ethernet-Bus</description>
+    </object>
+    <object name="Network - Hub">
+      <description>Stackable hub or switch</description>
+      <description xml:lang="de">Stapelbarer Hub oder Switch</description>
+    </object>
+    <object name="Cisco - Router">
+      <description>Router</description>
+    </object>
+    <object name="Network - Gibt es nicht mehr">
+      <description>Objekt, das es in Dia 0.98 nicht gibt</description>
+    </object>
+    <object name="Standard - Text" intdata="0">
+      <description>Beschriftung</description>
+    </object>
+  </contents>
+</sheet>

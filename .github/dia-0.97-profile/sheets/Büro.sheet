@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<sheet xmlns="http://www.lysator.liu.se/~alla/dia/dia-sheet-ns">
+  <name>Büro</name>
+  <description>Eigene Objekte für Büro und Serverraum</description>
+  <contents>
+    <object name="Netzwerk - Switch 24 Port">
+      <description>Switch im Serverraum</description>
+    </object>
+    <object name="Network - General Printer">
+      <description>Drucker</description>
+    </object>
+    <object name="Standard - Box">
+      <description>Raum</description>
+    </object>
+  </contents>
+</sheet>

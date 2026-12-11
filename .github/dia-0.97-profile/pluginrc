@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins>
+  <plugin filename="C:\Programme\Dia\bin\..\lib\dia\libstandard_objects.dll">
+    <name>Standard</name>
+    <description>Standardobjekte</description>
+  </plugin>
+  <plugin filename="C:\Programme\Dia\bin\..\lib\dia\libpython_plugin.dll">
+    <name>Python</name>
+    <description>Python-Skripting-Unterstützung</description>
+    <inhibit-load/>
+  </plugin>
+</plugins>

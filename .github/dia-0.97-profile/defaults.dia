@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dia:diagram xmlns:dia="http://www.lysator.liu.se/~alla/dia/">
+  <dia:layer name="Hintergrund" visible="true" active="true">
+    <dia:object type="Standard - Box" version="0" id="O0">
+      <dia:attribute name="obj_pos"><dia:point val="0,0"/></dia:attribute>
+      <dia:attribute name="elem_corner"><dia:point val="0,0"/></dia:attribute>
+      <dia:attribute name="elem_width"><dia:real val="2"/></dia:attribute>
+      <dia:attribute name="elem_height"><dia:real val="1"/></dia:attribute>
+      <dia:attribute name="border_width"><dia:real val="0.1"/></dia:attribute>
+      <dia:attribute name="show_background"><dia:boolean val="true"/></dia:attribute>
+    </dia:object>
+    <dia:object type="Standard - Line" version="0" id="O1">
+      <dia:attribute name="obj_pos"><dia:point val="0,0"/></dia:attribute>
+      <dia:attribute name="conn_endpoints"><dia:point val="0,0"/><dia:point val="1,1"/></dia:attribute>
+      <dia:attribute name="end_arrow"><dia:enum val="22"/></dia:attribute>
+    </dia:object>
+    <dia:object type="Network - General Computer (Tower)" version="1" id="O2">
+      <dia:attribute name="obj_pos"><dia:point val="0,0"/></dia:attribute>
+      <dia:attribute name="elem_corner"><dia:point val="0,0"/></dia:attribute>
+      <dia:attribute name="elem_width"><dia:real val="1.5"/></dia:attribute>
+      <dia:attribute name="elem_height"><dia:real val="3"/></dia:attribute>
+      <dia:attribute name="line_width"><dia:real val="0.1"/></dia:attribute>
+      <dia:attribute name="flip_horizontal"><dia:boolean val="false"/></dia:attribute>
+      <dia:attribute name="flip_vertical"><dia:boolean val="false"/></dia:attribute>
+    </dia:object>
+    <dia:object type="Python - Fancy Object" version="0" id="O3"/>
+  </dia:layer>
+</dia:diagram>

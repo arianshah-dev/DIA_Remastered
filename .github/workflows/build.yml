@@ -176,6 +176,59 @@ jobs:
             Write-Host "::warning title=User interface::$text"
           }
 
+      # DIA_CRASH_TEST has Dia crash on purpose: a message has to say so
+      # and the log has to tell where
+      - name: Crash report
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $auto = [System.Windows.Automation.AutomationElement]
+          $env:PATH = "$PWD\dist\Dia\bin;$env:WINDIR\System32;$env:WINDIR"
+          $log = Join-Path $env:TEMP "dia-remastered.log"
+          $expected = [ordered]@{
+            access   = "access violation .*dia\.exe!crash_test_access"
+            overflow = "stack overflow .*dia\.exe!crash_test_overflow"
+            error    = "DIA_CRASH_TEST=error"
+          }
+          $failed = $false
+          foreach ($test in $expected.Keys) {
+            $env:DIA_CRASH_TEST = $test
+            $p = Start-Process -FilePath "$PWD\dist\Dia\bin\dia.exe" -PassThru
+            $box = $null
+            $deadline = (Get-Date).AddSeconds(90)
+            while (-not $box -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 1
+              $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $p.Id)
+              $box = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine) |
+                       Where-Object { $_.Current.ClassName -eq "#32770" } | Select-Object -First 1
+            }
+            $message = ""
+            if ($box) {
+              $texts = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+              $message = ($box.FindAll([System.Windows.Automation.TreeScope]::Descendants, $texts) |
+                            ForEach-Object { $_.Current.Name }) -join " "
+              $buttons = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+              $ok = $box.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
+              $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            }
+            if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force }
+            $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
+            Copy-Item $log "$env:RUNNER_TEMP\dia-crash-$test.log" -ErrorAction SilentlyContinue
+            Write-Host "--- DIA_CRASH_TEST=$test, exit code $($p.ExitCode)"
+            Write-Host "Message: $message"
+            Write-Host $text
+            if (-not $box) {
+              Write-Host "::error title=Crash report::${test}: no message"; $failed = $true
+            } elseif (-not ($message -match [regex]::Escape($log.Split("\")[-1]))) {
+              Write-Host "::error title=Crash report::${test}: the message does not name the log"; $failed = $true
+            }
+            if (-not ($text -match "Dia Remastered stopped:") -or -not ($text -match $expected[$test]) -or
+                -not ($text -match "(?m)^Stack:")) {
+              Write-Host "::error title=Crash report::${test}: the log does not tell what happened"; $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
       - name: Installer
         shell: pwsh
         run: |
@@ -199,7 +252,8 @@ jobs:
         shell: pwsh
         run: |
           $setup = Get-ChildItem dist\*.exe | Select-Object -First 1
-          $target = "$env:RUNNER_TEMP\installed"
+          # a user's folder: space and umlauts
+          $target = Join-Path $env:RUNNER_TEMP "Programme Jürgen\Dia Remastered"
           $p = Start-Process -FilePath $setup.FullName -Wait -PassThru `
                  -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", `
                                "/CURRENTUSER", "/TASKS=assoc", "/DIR=`"$target`""
@@ -227,6 +281,96 @@ jobs:
           }
           $assoc = (Get-ItemProperty "HKCU:\Software\Classes\DiaRemastered.Diagram\shell\open\command")."(default)"
           Write-Host "Open command: $assoc"
+
+      # As a user starts it: from a shortcut, German settings, no diagram.
+      # Once with a new profile in a folder named like a user, once from the
+      # Explorer (no console at all) with the profile Dia 0.97 left behind.
+      - name: Start like a user
+        shell: pwsh
+        run: |
+          Set-Culture de-DE
+          $target = Join-Path $env:RUNNER_TEMP "Programme Jürgen\Dia Remastered"
+          $log = Join-Path $env:TEMP "dia-remastered.log"
+          $lnk = "$env:RUNNER_TEMP\Dia Remastered.lnk"
+          $shell = New-Object -ComObject WScript.Shell
+          $shortcut = $shell.CreateShortcut($lnk)
+          $shortcut.TargetPath = "$target\bin\dia.exe"
+          $shortcut.WorkingDirectory = [Environment]::GetFolderPath("MyDocuments")
+          $shortcut.Save()
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Find-Dia ($since) {
+            Get-Process dia -ErrorAction SilentlyContinue |
+              Where-Object { $_.StartTime -ge $since.AddSeconds(-1) } | Select-Object -First 1
+          }
+          $failed = $false
+          foreach ($case in "new", "dia-0.97") {
+            $before = Get-Date
+            if ($case -eq "new") {
+              $profileDir = Join-Path $env:RUNNER_TEMP "Benutzer\Jürgen Müller"
+              Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
+              New-Item -ItemType Directory $profileDir | Out-Null
+              $savedProfile, $savedHome = $env:USERPROFILE, $env:HOME
+              $env:USERPROFILE = $env:HOME = $profileDir
+              Start-Process -FilePath $lnk
+              $env:USERPROFILE, $env:HOME = $savedProfile, $savedHome
+            } else {
+              $dotDia = Join-Path $env:USERPROFILE ".dia"
+              Remove-Item $dotDia -Recurse -Force -ErrorAction SilentlyContinue
+              Copy-Item -Recurse ".github\dia-0.97-profile" $dotDia
+              Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList "`"$lnk`""
+              for ($i = 0; $i -lt 20 -and -not (Find-Dia $before); $i++) { Start-Sleep -Seconds 1 }
+              if (-not (Find-Dia $before)) {
+                Write-Host "The Explorer did not start Dia, opening the shortcut directly"
+                Start-Process -FilePath $lnk
+              }
+            }
+            Start-Sleep -Seconds 25
+            $p = Find-Dia $before
+
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bmp.Save("$env:RUNNER_TEMP\dia-user-$case.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+            $title = if ($p) { $p.Refresh(); $p.MainWindowTitle } else { "" }
+            Write-Host "--- profile ${case}: running $([bool]$p), window '$title'"
+            if ($p) {
+              # close it as a user would, Dia saves its settings then
+              $null = $p.CloseMainWindow()
+              if (-not $p.WaitForExit(30000)) {
+                Write-Host "::error title=Start like a user::${case}: Dia did not close"; $failed = $true
+                Stop-Process -Id $p.Id -Force
+              } else {
+                try { $code = $p.ExitCode } catch { $code = "unknown" }
+                Write-Host "Closed, exit code $code"
+                if ($code -is [int] -and $code -ne 0) {
+                  Write-Host "::error title=Start like a user::${case}: Dia exited with $code on closing"; $failed = $true
+                }
+              }
+            }
+            $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
+            Copy-Item $log "$env:RUNNER_TEMP\dia-user-$case.log" -ErrorAction SilentlyContinue
+            Write-Host $text
+            if (-not $p) {
+              Write-Host "::error title=Start like a user::${case}: Dia ended during startup"; $failed = $true
+            } elseif (-not ($title -match "\.dia")) {
+              Write-Host "::error title=Start like a user::${case}: no diagram window"; $failed = $true
+            }
+            if ($text -match "Dia Remastered stopped:") {
+              Write-Host "::error title=Start like a user::${case}: Dia crashed"; $failed = $true
+            }
+            $problems = ($text -split "`n") | Where-Object { $_ -match "CRITICAL|ERROR" }
+            if ($problems) {
+              Write-Host "::warning title=Start like a user::${case}: $(($problems | Select-Object -First 10) -join ' | ')"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "Programme Jürgen\Dia Remastered"
           $uninst = Get-ChildItem "$target\unins*.exe" | Select-Object -First 1
           $p = Start-Process -FilePath $uninst.FullName -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
           if ($p.ExitCode -ne 0) { Write-Host "::error::uninstall exited with $($p.ExitCode)"; exit 1 }
@@ -249,6 +393,9 @@ jobs:
           path: |
             ${{ runner.temp }}/dia-windows.png
             ${{ runner.temp }}/dia-gui.log
+            ${{ runner.temp }}/dia-crash-*.log
+            ${{ runner.temp }}/dia-user-*.png
+            ${{ runner.temp }}/dia-user-*.log
             ${{ runner.temp }}/exports/*.log
           if-no-files-found: ignore
 

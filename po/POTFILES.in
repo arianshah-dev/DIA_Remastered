@@ -15,6 +15,7 @@ app/dia-diagram-properties-dialog.ui
 app/dia-guide-dialog.c
 app/dia-line-width-area.c
 app/dia-page-layout.c
+app/dia-win32.c
 app/disp_callbacks.c
 app/display.c
 app/exit_dialog.c
@@ -40,7 +41,6 @@ app/sheet-editor/sheets_dialog.c
 app/sheet-editor/sheets_dialog_callbacks.c
 app/splash.c
 app/toolbox.c
-app/winmain.c
 data/org.gnome.Dia.desktop.in
 data/org.gnome.Dia.metainfo.xml.in
 data/ui/preferences-dialog.ui

@@ -146,6 +146,8 @@ if host_machine.system() == 'windows'
         dia_rc,
         include_directories: include_directories('.'),
     )
+    # console, log file and crash report
+    diaapp_sources += ['dia-win32.c']
 endif
 
 diaapp = executable('dia',

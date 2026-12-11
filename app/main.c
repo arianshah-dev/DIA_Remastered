@@ -21,17 +21,29 @@
 
 #include "interface.h"
 
+#ifdef G_OS_WIN32
+#include "dia-win32.h"
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef G_OS_WIN32
+  dia_win32_startup (argc, argv);
+#endif
+
   app_init(argc, argv);
 
   if (!app_is_interactive())
     return 0;
 
+#ifdef G_OS_WIN32
+  dia_win32_ui_started ();
+#endif
+
   toolbox_show();
 
   app_splash_done();
-  
+
   gtk_main ();
 
   return 0;

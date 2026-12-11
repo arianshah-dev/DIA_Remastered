@@ -1,0 +1,6 @@
+; dia GtkAccelMap rc-file         -*- scheme -*-
+; this file is an automated accelerator map dump
+;
+; (gtk_accel_path "<Actions>/display/FileNew" "<Primary>n")
+; (gtk_accel_path "<Actions>/display/ViewZoomin" "plus")
+(gtk_accel_path "<Actions>/display/EditCopy" "<Primary>c")

@@ -115,9 +115,19 @@ while [ ${#queue[@]} -gt 0 ]; do
   done < <(objdump -p "$file" | sed -n 's/^[[:space:]]*DLL Name: //p' | tr -d '\r')
 done
 
-# Smaller download, same code
-find "$out" -type f \( -iname '*.exe' -o -iname '*.dll' \) \
-     -exec strip --strip-unneeded {} + 2>/dev/null || true
+# Smaller download, same code. Dia's own programs and plug-ins keep their
+# symbol table: the crash report (app/dia-win32.c) names the functions.
+declare -A own=()
+while IFS= read -r -d '' file; do
+  own["$out/${file#./}"]=1
+done < <(cd "$src" && find . -type f \( -iname '*.exe' -o -iname '*.dll' \) -print0)
+while IFS= read -r -d '' file; do
+  if [ -n "${own[$file]:-}" ]; then
+    strip --strip-debug "$file" 2>/dev/null || true
+  else
+    strip --strip-unneeded "$file" 2>/dev/null || true
+  fi
+done < <(find "$out" -type f \( -iname '*.exe' -o -iname '*.dll' \) -print0)
 
 echo "Bundled $(find "$out/bin" -iname '*.dll' | wc -l) DLLs into $out"
 du -sh "$out"
