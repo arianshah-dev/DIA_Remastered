@@ -58,7 +58,7 @@ WinMain (struct HINSTANCE__ *hInstance,
   return 0;
 }
 
-void
+static void
 dia_log_func (const gchar    *log_domain,
               GLogLevelFlags  flags,
               const gchar    *message,
@@ -97,13 +97,23 @@ dia_log_func (const gchar    *log_domain,
     }
 }
 
-void
+static void
 dia_print_func (const char* string)
 {
 
 }
 
-void
+/* Does a standard handle we were given lead somewhere (a console, a pipe
+ * or a file)? Started from the Explorer or a shortcut there are none. */
+static gboolean
+dia_std_handle_usable (HANDLE handle)
+{
+  return handle != NULL
+         && handle != INVALID_HANDLE_VALUE
+         && GetFileType (handle) != FILE_TYPE_UNKNOWN;
+}
+
+static void
 dia_redirect_console (void)
 {
   const gchar *log_domains[] =
@@ -117,15 +127,23 @@ dia_redirect_console (void)
   static int MAX_TRIES = 16;
   int i = 0;
   HANDLE file = INVALID_HANDLE_VALUE;
+  HANDLE std_out = GetStdHandle (STD_OUTPUT_HANDLE);
+  HANDLE std_err = GetStdHandle (STD_ERROR_HANDLE);
   char logname[] = "dia--" VERSION ".log";
-  char* redirected;
+  char* redirected = NULL;
   gboolean verbose = TRUE;
-  BY_HANDLE_FILE_INFORMATION fi = { 0, };
 
-  if (   (   ((file = GetStdHandle (STD_OUTPUT_HANDLE)) != INVALID_HANDLE_VALUE)
-          || ((file = GetStdHandle (STD_ERROR_HANDLE)) != INVALID_HANDLE_VALUE))
-      && (GetFileInformationByHandle (file, &fi) && (fi.dwFileAttributes != 0)))
-    verbose = FALSE; /* use it but not too much ;-) */
+  /* Run from a script or with its output redirected: behave as on other
+   * systems, so --version, --help, --list-filters and exports from the
+   * command line report there. This used to go into a pipe-less void. */
+  if (dia_std_handle_usable (std_err))
+    return;
+
+  if (dia_std_handle_usable (std_out))
+    {
+      file = std_out;
+      verbose = FALSE; /* use it but not too much ;-) */
+    }
   else do
   {
     /* overwrite at startup */
@@ -157,8 +175,9 @@ dia_redirect_console (void)
                                G_LOG_LEVEL_MESSAGE | G_LOG_LEVEL_INFO | G_LOG_LEVEL_WARNING | G_LOG_LEVEL_CRITICAL | G_LOG_LEVEL_ERROR,
                                dia_log_func,
                                file);
-          /* don't redirect g_print () yet, it's upcoming API */
-          g_set_print_handler (dia_print_func);
+          /* g_print () has nowhere to go without a standard output */
+          if (!dia_std_handle_usable (std_out))
+            g_set_print_handler (dia_print_func);
         }
       else
         {
@@ -168,6 +187,7 @@ dia_redirect_console (void)
         }
       g_clear_pointer (&log, g_free);
     }
+  g_clear_pointer (&redirected, g_free);
 }
 
 #endif

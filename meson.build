@@ -211,10 +211,14 @@ summary(
   section: 'Features',
 )
 
-gnome.post_install(
-  gtk_update_icon_cache: true,
-  update_desktop_database: true,
-)
+# The icon cache and desktop database are freedesktop things; on Windows
+# build-aux/windows/bundle.sh takes care of the icon caches instead.
+if host_machine.system() != 'windows'
+  gnome.post_install(
+    gtk_update_icon_cache: true,
+    update_desktop_database: true,
+  )
+endif
 
 # A self-contained Windows folder and installer are made by
 # build-aux/windows/bundle.sh and dia.iss, see .github/workflows/build.yml
