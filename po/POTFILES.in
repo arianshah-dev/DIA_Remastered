@@ -18,6 +18,7 @@ app/dia-page-layout.c
 app/disp_callbacks.c
 app/display.c
 app/exit_dialog.c
+app/export-bitmap.c
 app/filedlg.c
 app/find-and-replace.c
 app/interface.c
@@ -87,7 +88,7 @@ lib/prop_text.c
 lib/prop_widgets.c
 lib/sheet.c
 lib/standard-path.c
-lib/text.c
+lib/dia-text.c
 lib/units.c
 lib/widgets.c
 lib/renderer/diacairo-interactive.c
