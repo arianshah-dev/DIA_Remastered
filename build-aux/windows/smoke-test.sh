@@ -73,8 +73,9 @@ done
 
 # A metafile (EMF, also what "Copy Diagram" puts on the clipboard) is
 # drawn in screen pixels and shown in its frame (in 0.01 mm) with the
-# screen's pixels per millimetre: the drawing has to fill the frame, or
-# the diagram comes out too big, too small or cut off when pasted
+# screen's pixels per millimetre. All that is drawn has to be inside the
+# frame, or it gets cut off when pasted, and fill most of it, or the
+# diagram comes out too small
 for emf in "$out"/cairo-emf/*.emf; do
   [ -f "$emf" ] || continue
   # ENHMETAHEADER: rclBounds and rclFrame from byte 8, szlDevice and
@@ -84,13 +85,16 @@ for emf in "$out"/cairo-emf/*.emf; do
       -v bl="${h[0]}" -v bt="${h[1]}" -v br="${h[2]}" -v bb="${h[3]}" \
       -v fl="${h[4]}" -v ft="${h[5]}" -v fr="${h[6]}" -v fb="${h[7]}" \
       -v dx="${h[8]}" -v dy="${h[9]}" -v mx="${h[10]}" -v my="${h[11]}" 'BEGIN {
-        w = (br - bl + 1) * mx / dx; h = (bb - bt + 1) * my / dy
-        fw = (fr - fl) / 100; fh = (fb - ft) / 100
-        printf "%s: drawing %.1f x %.1f mm, frame %.1f x %.1f mm (screen %d x %d px, %d x %d mm)\n",
-               f, w, h, fw, fh, dx, dy, mx, my
-        exit (fw <= 0 || fh <= 0 || w < 0.97 * fw || w > 1.03 * fw || h < 0.97 * fh || h > 1.03 * fh)
+        # in mm
+        x = mx / dx; y = my / dy
+        l = bl * x; t = bt * y; r = (br + 1) * x; b = (bb + 1) * y
+        printf "%s: drawing %.1f x %.1f mm at %.1f, %.1f; frame %.1f x %.1f mm at %.1f, %.1f (screen %d x %d px, %d x %d mm)\n",
+               f, r - l, b - t, l, t, (fr - fl) / 100, (fb - ft) / 100, fl / 100, ft / 100, dx, dy, mx, my
+        inside = l >= fl / 100 - 0.5 && t >= ft / 100 - 0.5 && r <= fr / 100 + 0.5 && b <= fb / 100 + 0.5
+        fills = r - l >= 0.9 * (fr - fl) / 100 && b - t >= 0.9 * (fb - ft) / 100
+        exit (fr > fl && fb > ft && inside && fills) ? 0 : 1
       }'; then
-    fail "the metafile ${emf##*/} does not fill its frame"
+    fail "the metafile ${emf##*/} does not fit its frame"
   fi
 done
 

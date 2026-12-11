@@ -65,6 +65,57 @@
 
 
 
+#if DIA_CAIRO_CAN_EMF
+/*
+ * GDI notes the bounds of all that is drawn into a metafile. With arrow
+ * heads, text and wide lines near the border they go a few millimetres
+ * beyond the diagram's extents, which the frame (the picture's size in
+ * 0.01 mm) was made from: programs showing the picture cut that off.
+ * Grow the frame to everything drawn.
+ */
+static HENHMETAFILE
+_emf_frame_to_bounds (HENHMETAFILE hEmf)
+{
+  UINT size = GetEnhMetaFileBits (hEmf, 0, NULL);
+  ENHMETAHEADER *header;
+  HENHMETAFILE grown;
+  BYTE *bits;
+
+  if (size < sizeof (ENHMETAHEADER)) {
+    return hEmf;
+  }
+  bits = g_new (BYTE, size);
+  if (GetEnhMetaFileBits (hEmf, size, bits) != size) {
+    g_clear_pointer (&bits, g_free);
+    return hEmf;
+  }
+
+  header = (ENHMETAHEADER *) bits;
+  if (header->szlDevice.cx > 0 && header->szlDevice.cy > 0 &&
+      header->rclBounds.right > header->rclBounds.left &&
+      header->rclBounds.bottom > header->rclBounds.top) {
+    /* 0.01 mm per pixel of the reference device */
+    double x = 100.0 * header->szlMillimeters.cx / header->szlDevice.cx;
+    double y = 100.0 * header->szlMillimeters.cy / header->szlDevice.cy;
+    RECTL *frame = &header->rclFrame;
+
+    frame->left = MIN (frame->left, (LONG) floor (header->rclBounds.left * x));
+    frame->top = MIN (frame->top, (LONG) floor (header->rclBounds.top * y));
+    frame->right = MAX (frame->right, (LONG) ceil ((header->rclBounds.right + 1) * x));
+    frame->bottom = MAX (frame->bottom, (LONG) ceil ((header->rclBounds.bottom + 1) * y));
+  }
+
+  grown = SetEnhMetaFileBits (size, bits);
+  g_clear_pointer (&bits, g_free);
+  if (grown == NULL) {
+    return hEmf;
+  }
+  DeleteEnhMetaFile (hEmf);
+  return grown;
+}
+#endif
+
+
 /* dia export funtion */
 gboolean
 cairo_export_data (DiagramData *data,
@@ -223,12 +274,13 @@ cairo_export_data (DiagramData *data,
       } else {
         px_per_cm = GetDeviceCaps (hdc_ref, LOGPIXELSX) / 2.54;
       }
-      /* a few pixels of room for rounding and the line at the border */
-      if (diagram_width > 0 && width_px > 8) {
-        fit = MIN (fit, (width_px - 4) / (diagram_width * px_per_cm));
+      /* with room for what goes beyond the extents, see
+       * _emf_frame_to_bounds() */
+      if (diagram_width > 0 && width_px > 0) {
+        fit = MIN (fit, 0.9 * width_px / (diagram_width * px_per_cm));
       }
-      if (diagram_height > 0 && height_px > 8) {
-        fit = MIN (fit, (height_px - 4) / (diagram_height * px_per_cm));
+      if (diagram_height > 0 && height_px > 0) {
+        fit = MIN (fit, 0.9 * height_px / (diagram_height * px_per_cm));
       }
 
       /* CreateEnhMetaFile() takes 0.01 mm */
@@ -277,7 +329,7 @@ cairo_export_data (DiagramData *data,
 #if DIA_CAIRO_CAN_EMF
   if (OUTPUT_EMF == kind) {
     FILE* f = g_fopen(filename, "wb");
-    HENHMETAFILE hEmf = CloseEnhMetaFile(hFileDC);
+    HENHMETAFILE hEmf = _emf_frame_to_bounds (CloseEnhMetaFile (hFileDC));
     UINT nSize = GetEnhMetaFileBits (hEmf, 0, NULL);
     BYTE* pData = g_new(BYTE, nSize);
     nSize = GetEnhMetaFileBits (hEmf, nSize, pData);
@@ -291,7 +343,7 @@ cairo_export_data (DiagramData *data,
     g_clear_pointer (&pData, g_free);
   } else if (OUTPUT_WMF == kind) {
     FILE* f = g_fopen(filename, "wb");
-    HENHMETAFILE hEmf = CloseEnhMetaFile(hFileDC);
+    HENHMETAFILE hEmf = _emf_frame_to_bounds (CloseEnhMetaFile (hFileDC));
     HDC hdc = GetDC(NULL);
     UINT nSize = GetWinMetaFileBits (hEmf, 0, NULL, MM_ANISOTROPIC, hdc);
     BYTE* pData = g_new(BYTE, nSize);
@@ -307,7 +359,7 @@ cairo_export_data (DiagramData *data,
     DeleteEnhMetaFile (hEmf);
     g_clear_pointer (&pData, g_free);
   } else if (OUTPUT_CLIPBOARD == kind) {
-    HENHMETAFILE hEmf = CloseEnhMetaFile(hFileDC);
+    HENHMETAFILE hEmf = _emf_frame_to_bounds (CloseEnhMetaFile (hFileDC));
     gboolean copied = FALSE;
 
     /* Close the clipboard whatever happened after opening it: an open
