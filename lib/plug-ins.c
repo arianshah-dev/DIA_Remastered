@@ -182,6 +182,10 @@ dia_plugin_load(PluginInfo *info)
 #endif
   if (!info->module) {
     gchar *msg_utf8 = NULL;
+
+    /* for the log: the system's reason, e.g. a missing or blocked DLL */
+    g_warning ("Could not load plug-in “%s”: %s",
+               info->filename, g_module_error ());
     /* at least on windows the systems error message is not that useful */
     if (!g_file_test(info->filename, G_FILE_TEST_EXISTS))
       msg_utf8 = g_locale_to_utf8 (g_module_error(), -1, NULL, NULL, NULL);
@@ -203,6 +207,7 @@ dia_plugin_load(PluginInfo *info)
 
   if ((* info->init_func)(info) != DIA_PLUGIN_INIT_OK) {
     /* plugin displayed an error message */
+    g_warning ("Plug-in “%s” could not start", info->filename);
     g_module_close(info->module);
     info->module = NULL;
     info->description = g_strdup(_("dia_plugin_init() call failed"));

@@ -191,25 +191,40 @@ jobs:
             error    = "DIA_CRASH_TEST=error"
           }
           $failed = $false
+          # Dia's message box, once its button is there: a box that is
+          # just being made has none yet
+          function Find-Box ($id) {
+            $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $id)
+            $buttons = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+            foreach ($w in $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+              if ($w.Current.ClassName -eq "#32770") {
+                $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
+                if ($b) { return @($w, $b) }
+              }
+            }
+            return $null
+          }
           foreach ($test in $expected.Keys) {
             $env:DIA_CRASH_TEST = $test
             $p = Start-Process -FilePath "$PWD\dist\Dia\bin\dia.exe" -PassThru
-            $box = $null
+            $found = $null
             $deadline = (Get-Date).AddSeconds(90)
-            while (-not $box -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
+            while (-not $found -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
               Start-Sleep -Seconds 1
-              $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $p.Id)
-              $box = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine) |
-                       Where-Object { $_.Current.ClassName -eq "#32770" } | Select-Object -First 1
+              try { $found = Find-Box $p.Id } catch { $found = $null }
             }
             $message = ""
-            if ($box) {
+            if ($found) {
+              $box, $ok = $found
+              Start-Sleep -Seconds 1
               $texts = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
               $message = ($box.FindAll([System.Windows.Automation.TreeScope]::Descendants, $texts) |
                             ForEach-Object { $_.Current.Name }) -join " "
-              $buttons = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-              $ok = $box.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
-              $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              try {
+                $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              } catch {
+                Write-Host "Could not press the button: $_"
+              }
             }
             if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force }
             $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
@@ -217,7 +232,7 @@ jobs:
             Write-Host "--- DIA_CRASH_TEST=$test, exit code $($p.ExitCode)"
             Write-Host "Message: $message"
             Write-Host $text
-            if (-not $box) {
+            if (-not $found) {
               Write-Host "::error title=Crash report::${test}: no message"; $failed = $true
             } elseif (-not ($message -match [regex]::Escape($log.Split("\")[-1]))) {
               Write-Host "::error title=Crash report::${test}: the message does not name the log"; $failed = $true
@@ -303,7 +318,9 @@ jobs:
               Where-Object { $_.StartTime -ge $since.AddSeconds(-1) } | Select-Object -First 1
           }
           $failed = $false
-          foreach ($case in "new", "dia-0.97") {
+          # a new profile, one of Dia 0.97, and that one again as Dia left it,
+          # on a screen at 200 %
+          foreach ($case in "new", "dia-0.97", "again-scale-2") {
             $before = Get-Date
             if ($case -eq "new") {
               $profileDir = Join-Path $env:RUNNER_TEMP "Benutzer\Jürgen Müller"
@@ -313,6 +330,10 @@ jobs:
               $env:USERPROFILE = $env:HOME = $profileDir
               Start-Process -FilePath $lnk
               $env:USERPROFILE, $env:HOME = $savedProfile, $savedHome
+            } elseif ($case -eq "again-scale-2") {
+              $env:GDK_SCALE = "2"
+              Start-Process -FilePath $lnk
+              Remove-Item Env:GDK_SCALE
             } else {
               $dotDia = Join-Path $env:USERPROFILE ".dia"
               Remove-Item $dotDia -Recurse -Force -ErrorAction SilentlyContinue
@@ -362,6 +383,10 @@ jobs:
             }
             if ($text -match "ended before its window showed") {
               Write-Host "::error title=Start like a user::${case}: Dia ended before its window showed"; $failed = $true
+            }
+            $plugins = ($text -split "`n") | Where-Object { $_ -match "Could not load plug-in|could not start" }
+            if ($plugins) {
+              Write-Host "::error title=Start like a user::${case}: $(($plugins | Select-Object -First 5) -join ' | ')"; $failed = $true
             }
             $problems = ($text -split "`n") | Where-Object { $_ -match "CRITICAL|ERROR" }
             if ($problems) {
