@@ -360,6 +360,9 @@ jobs:
             if ($text -match "Dia Remastered stopped:") {
               Write-Host "::error title=Start like a user::${case}: Dia crashed"; $failed = $true
             }
+            if ($text -match "ended before its window showed") {
+              Write-Host "::error title=Start like a user::${case}: Dia ended before its window showed"; $failed = $true
+            }
             $problems = ($text -split "`n") | Where-Object { $_ -match "CRITICAL|ERROR" }
             if ($problems) {
               Write-Host "::warning title=Start like a user::${case}: $(($problems | Select-Object -First 10) -join ' | ')"

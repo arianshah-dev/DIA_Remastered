@@ -887,6 +887,7 @@ EXPORTS
 
  libdia_init
  dia_log_message
+ dia_log_message_enable
 
  dia_marshal_VOID__BOXED_BOXED
  dia_marshal_VOID__BOXED_BOXEDv

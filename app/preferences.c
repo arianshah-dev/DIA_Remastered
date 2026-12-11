@@ -1092,6 +1092,8 @@ void
 dia_preferences_init (void)
 {
   GEnumClass *unit_class = g_type_class_ref (DIA_TYPE_UNIT);
+  GEnumValue *length_unit;
+  GEnumValue *font_unit;
   Color default_bg = { 1.0, 1.0, 1.0, 1.0 };
   Color break_bg = { 0.0, 0.0, 0.6, 1.0 };
   Color guide_bg = { 0.0, 1.0, 0.0, 1.0 };
@@ -1102,8 +1104,11 @@ dia_preferences_init (void)
   prefs.reverse_rubberbanding_intersects = persistence_register_boolean ("reverse_rubberbanding_intersects", TRUE);
   prefs.recent_documents_list_size = persistence_register_integer ("recent_documents_list_size", 5);
   /* This used to be length_unit and font_unit but the underlying representation changed */
-  prefs_set_length_unit (g_enum_get_value_by_nick (unit_class, persistence_register_string ("length-unit", "centimetre"))->value);
-  prefs_set_fontsize_unit (g_enum_get_value_by_nick (unit_class, persistence_register_string ("font-unit", "point"))->value);
+  length_unit = g_enum_get_value_by_nick (unit_class, persistence_register_string ("length-unit", "centimetre"));
+  font_unit = g_enum_get_value_by_nick (unit_class, persistence_register_string ("font-unit", "point"));
+  /* a unit this version does not know: the default */
+  prefs_set_length_unit (length_unit ? length_unit->value : DIA_UNIT_CENTIMETER);
+  prefs_set_fontsize_unit (font_unit ? font_unit->value : DIA_UNIT_POINT);
   prefs.snap_distance = persistence_register_integer ("snap_distance", 10);
   prefs.scroll_speed = persistence_register_integer ("scroll_speed", 100);
   prefs.zoom_speed = persistence_register_integer ("zoom_speed", 100);

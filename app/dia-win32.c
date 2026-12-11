@@ -74,6 +74,7 @@ static char *profile_utf8 = NULL;
 /* the log follows the start, step by step */
 static gboolean trace_start = FALSE;
 static gboolean verbose = FALSE;
+static gboolean ui_started = FALSE;
 
 
 static gboolean
@@ -766,7 +767,9 @@ exception_name (DWORD code)
 }
 
 
-static void
+/* Not inlined: exception_filter () has to make do with what is left of a
+ * stack that overflowed */
+G_NO_INLINE static void
 report_exception (EXCEPTION_POINTERS *info)
 {
   const EXCEPTION_RECORD *record = info->ExceptionRecord;
@@ -1109,6 +1112,32 @@ log_start (int argc)
 }
 
 
+/* exit (): the end, but too early before the window showed */
+static void
+log_exit (void)
+{
+  CONTEXT here;
+
+  if (stopping) {
+    return;
+  }
+
+  if (!ui_started && app_is_interactive ()) {
+    report_line ("");
+    report_line ("Dia Remastered ended before its window showed, exit () was called:");
+    RtlCaptureContext (&here);
+    log_stack (&here);
+    log_foreign_modules ();
+  } else {
+    log_line ("Dia Remastered ended");
+  }
+
+  if (log_file != INVALID_HANDLE_VALUE) {
+    FlushFileBuffers (log_file);
+  }
+}
+
+
 /**
  * dia_win32_startup:
  * @argc: the number of arguments
@@ -1176,6 +1205,7 @@ dia_win32_startup (int argc, char **argv)
     dia_log_message_enable (TRUE);
   }
 
+  atexit (log_exit);
   report_callback_exceptions ();
   SetUnhandledExceptionFilter (exception_filter);
 #ifdef _UCRT
@@ -1250,6 +1280,7 @@ dia_win32_ui_started (void)
   const char *test = g_getenv ("DIA_CRASH_TEST");
 
   log_line ("User interface started");
+  ui_started = TRUE;
 
   if (trace_start && !verbose) {
     dia_log_message_enable (FALSE);
