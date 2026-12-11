@@ -71,6 +71,29 @@ for format in "${formats[@]}"; do
   echo "$format: $made files"
 done
 
+# A metafile (EMF, also what "Copy Diagram" puts on the clipboard) is
+# drawn in screen pixels and shown in its frame (in 0.01 mm) with the
+# screen's pixels per millimetre: the drawing has to fill the frame, or
+# the diagram comes out too big, too small or cut off when pasted
+for emf in "$out"/cairo-emf/*.emf; do
+  [ -f "$emf" ] || continue
+  # ENHMETAHEADER: rclBounds and rclFrame from byte 8, szlDevice and
+  # szlMillimeters from byte 72
+  h=($(od -An -t d4 -j 8 -N 32 "$emf") $(od -An -t d4 -j 72 -N 16 "$emf"))
+  if ! awk -v f="${emf##*/}" \
+      -v bl="${h[0]}" -v bt="${h[1]}" -v br="${h[2]}" -v bb="${h[3]}" \
+      -v fl="${h[4]}" -v ft="${h[5]}" -v fr="${h[6]}" -v fb="${h[7]}" \
+      -v dx="${h[8]}" -v dy="${h[9]}" -v mx="${h[10]}" -v my="${h[11]}" 'BEGIN {
+        w = (br - bl + 1) * mx / dx; h = (bb - bt + 1) * my / dy
+        fw = (fr - fl) / 100; fh = (fb - ft) / 100
+        printf "%s: drawing %.1f x %.1f mm, frame %.1f x %.1f mm (screen %d x %d px, %d x %d mm)\n",
+               f, w, h, fw, fh, dx, dy, mx, my
+        exit (fw <= 0 || fh <= 0 || w < 0.97 * fw || w > 1.03 * fw || h < 0.97 * fh || h > 1.03 * fh)
+      }'; then
+    fail "the metafile ${emf##*/} does not fill its frame"
+  fi
+done
+
 # File names outside of ASCII and of the Windows code page: cairo takes
 # UTF-8 file names on Windows, older Dia passed the code page there
 special="$out/Netzwerkplan Grün"

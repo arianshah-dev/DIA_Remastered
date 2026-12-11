@@ -143,7 +143,23 @@ dia_cairo_renderer_begin_render (DiaRenderer *self, const DiaRectangle *update)
                            background.blue,
                            1.0);
   }
-  cairo_paint (renderer->cr);
+  if (renderer->surface && renderer->dia &&
+      cairo_surface_get_type (renderer->surface) == CAIRO_SURFACE_TYPE_WIN32_PRINTING) {
+    /* A metafile (EMF, WMF, "Copy Diagram") is drawn on the area of the
+     * whole screen: painting all of it made the picture as large as the
+     * screen in programs that go by the drawing's bounds. Only fill the
+     * diagram. */
+    const DiaRectangle *extents = &renderer->dia->extents;
+
+    cairo_rectangle (renderer->cr,
+                     extents->left,
+                     extents->top,
+                     extents->right - extents->left,
+                     extents->bottom - extents->top);
+    cairo_fill (renderer->cr);
+  } else {
+    cairo_paint (renderer->cr);
+  }
   if (renderer->with_alpha) {
     /* restore to default drawing */
     cairo_set_operator (renderer->cr, CAIRO_OPERATOR_OVER);

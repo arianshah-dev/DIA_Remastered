@@ -200,42 +200,47 @@ cairo_export_data (DiagramData *data,
   case OUTPUT_CLIPBOARD :
     /* NOT: renderer->with_alpha = TRUE; */
     {
-      /* see wmf/wmf.cpp */
-      /* CreateEnhMetaFile() takes 0.01 mm, but the resulting clipboard
-       * image is much too big, e.g. when pasting to PowerPoint. So instead
-       * of 1000 use sth smaller to scale? But that would need new scaling
-       * for line thickness as well ...
-       * Also there is something wrong with clipping if running on a dual screen
-       * sometimes parts of the diagram are clipped away. Not sure if this is
-       * hitting some internal width limits, maintianing the viewport ratio,
-       * but not the diagram boundaries.
-       */
-      RECT bbox = { 0, 0,
-                   (int)((data->extents.right - data->extents.left) * data->paper.scaling * 1000.0),
-		   (int)((data->extents.bottom - data->extents.top) * data->paper.scaling * 1000.0) };
-      RECT clip;
-      /* CreateEnhMetaFile() takes resolution 0.01 mm,  */
-      hFileDC = CreateEnhMetaFile (NULL, NULL, &bbox, "DiaCairo\0Diagram\0");
+      /* A metafile is drawn in the pixels of its reference device, the
+       * screen, and shown in its frame (the diagram's size in 0.01 mm)
+       * with that screen's pixels per millimetre. Draw with exactly that
+       * scale: the fixed factor used before made pasted diagrams too big
+       * or too small depending on the screen and its scaling (125%,
+       * 150%, ...), and on two screens it cut parts off.
+       * What lies outside of the screen's area is clipped away, so a
+       * diagram larger than that is made smaller to fit. */
+      HDC hdc_ref = GetDC (NULL);
+      double width_px = GetDeviceCaps (hdc_ref, HORZRES);
+      double height_px = GetDeviceCaps (hdc_ref, VERTRES);
+      double width_mm = GetDeviceCaps (hdc_ref, HORZSIZE);
+      double diagram_width = (data->extents.right - data->extents.left) * data->paper.scaling;
+      double diagram_height = (data->extents.bottom - data->extents.top) * data->paper.scaling;
+      double px_per_cm;
+      double fit = 1.0;
+      RECT bbox;
 
-#if 0
-      /* On Windows 7/64 with two wide screen monitors, the clipping of the resulting
-       * metafile is too small. Scaling the bbox or via SetWorldTransform() does not help.
-       * Maybe we need to explitily set the clipping for cairo?
-       */
-      GetClipBox (hFileDC, &clip); /* this is the display resolution */
-      if (clip.right / (real)bbox.right > clip.bottom / (real)bbox.bottom)
-	clip.right = clip.bottom * bbox.right / bbox.bottom;
-      else
-	clip.bottom = clip.bottom * bbox.right / bbox.bottom;
+      if (width_px > 0 && width_mm > 0) {
+        px_per_cm = 10.0 * width_px / width_mm;
+      } else {
+        px_per_cm = GetDeviceCaps (hdc_ref, LOGPIXELSX) / 2.54;
+      }
+      /* a few pixels of room for rounding and the line at the border */
+      if (diagram_width > 0 && width_px > 8) {
+        fit = MIN (fit, (width_px - 4) / (diagram_width * px_per_cm));
+      }
+      if (diagram_height > 0 && height_px > 8) {
+        fit = MIN (fit, (height_px - 4) / (diagram_height * px_per_cm));
+      }
 
-      IntersectClipRect(hFileDC, clip.left, clip.top, clip.right, clip.bottom);
-#endif
+      /* CreateEnhMetaFile() takes 0.01 mm */
+      bbox.left = 0;
+      bbox.top = 0;
+      bbox.right = (LONG) (diagram_width * fit * 1000.0);
+      bbox.bottom = (LONG) (diagram_height * fit * 1000.0);
+      hFileDC = CreateEnhMetaFile (hdc_ref, NULL, &bbox, "DiaCairo\0Diagram\0");
+      ReleaseDC (NULL, hdc_ref);
+
       renderer->surface = cairo_win32_printing_surface_create (hFileDC);
-
-      renderer->scale = 1000.0/25.4 * data->paper.scaling;
-      if (LOBYTE (g_win32_get_windows_version()) > 0x05 ||
-	  LOWORD (g_win32_get_windows_version()) > 0x0105)
-	renderer->scale *= 0.72; /* Works w/o for XP, but not on Vista/Win7 */
+      renderer->scale = px_per_cm * fit * data->paper.scaling;
     }
     break;
 #else
@@ -303,12 +308,17 @@ cairo_export_data (DiagramData *data,
     g_clear_pointer (&pData, g_free);
   } else if (OUTPUT_CLIPBOARD == kind) {
     HENHMETAFILE hEmf = CloseEnhMetaFile(hFileDC);
-    if (   OpenClipboard(NULL)
-        && EmptyClipboard()
-        && SetClipboardData (CF_ENHMETAFILE, hEmf)
-        && CloseClipboard ()) {
-      hEmf = NULL; /* data now owned by clipboard */
-    } else {
+    gboolean copied = FALSE;
+
+    /* Close the clipboard whatever happened after opening it: an open
+     * clipboard blocks copy and paste in every other program */
+    if (OpenClipboard (NULL)) {
+      if (EmptyClipboard () && SetClipboardData (CF_ENHMETAFILE, hEmf)) {
+        copied = TRUE; /* data now owned by clipboard */
+      }
+      CloseClipboard ();
+    }
+    if (!copied) {
       dia_context_add_message(ctx, _("Clipboard copy failed"));
       DeleteEnhMetaFile (hEmf);
     }
