@@ -65,6 +65,12 @@ benutzen dieselben Einstellungen und eigenen Objektbögen in
   (Breite, Höhe oder DPI), wie Dia 0.97 bei PNG. Pläne für Dokumente werden
   dadurch scharf. Die zuletzt gewählte Auflösung bleibt erhalten.
 - Der Export-Dialog schlägt das zuletzt benutzte Format vor.
+- **Diagramm in Word, PowerPoint & Co. einfügen** (Windows): *Bearbeiten →
+  Diagramm kopieren* legt das ganze Diagramm als Vektorgrafik (EMF) in die
+  Zwischenablage. Das eingefügte Bild hat die Größe des Diagramms, egal
+  welcher Bildschirm und welche Windows-Skalierung (125 %, 150 %). Vorher
+  hing die Größe vom Bildschirm ab, und große Diagramme wurden abgeschnitten.
+  Dasselbe gilt für den Export nach EMF und WMF.
 - Abstürze beim Export nach MetaPost, HPGL und CGM sind behoben, ebenso
   Fehlermeldungen bei WPG und DXF.
 
@@ -78,9 +84,11 @@ benutzen dieselben Einstellungen und eigenen Objektbögen in
   durchgezogene Seitenumbrüche, manueller Gitterabstand).
 - Die Zoom-Anzeige zeigt nach einer Eingabe „150%" statt „150.000000%".
 - Windows: Dateinamen mit Zeichen außerhalb der Windows-Codepage (z. B.
-  polnische oder kyrillische Buchstaben) lassen sich per Doppelklick öffnen.
-  Ausgaben von `dia.exe` auf der Kommandozeile (`--version`,
-  `--list-filters`, Exportmeldungen) kommen in Skripten und Umleitungen an.
+  polnische oder kyrillische Buchstaben) lassen sich per Doppelklick öffnen
+  und als PNG, PDF oder SVG exportieren. Ausgaben von `dia.exe` auf der
+  Kommandozeile (`--version`, `--list-filters`, Exportmeldungen) kommen in
+  Skripten und Umleitungen an, und `dia -t png -O Ordner …` schreibt in den
+  angegebenen Ordner.
 - Die Entwickler-Menüs „Debug" und „Test" einiger Plug-ins sind ausgeblendet.
   Wer sie braucht, setzt die Umgebungsvariable `DIA_DEBUG_MENU=1`.
 - Die deutsche Übersetzung ist vollständig.
@@ -155,6 +163,9 @@ every button stay as people know them from Dia 0.97. What changes:
   step on a plan with 1180 objects
 - line widths of icons (network and Cisco shapes, …) scale with their size
 - bitmap export asks for the image size again; several export crashes fixed
+- Windows: "Copy Diagram" puts the diagram on the clipboard for Word,
+  PowerPoint and others, at the diagram's size on every screen and scaling;
+  the same goes for EMF and WMF export
 - a "Classic Mode" preference brings back separate toolbox and diagram
   windows as in Dia 0.97
 - a complete German translation, a Windows installer and a portable build
