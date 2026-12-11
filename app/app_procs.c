@@ -834,7 +834,9 @@ app_init (int argc, char **argv)
     active_tool = create_modify_tool ();
 
     dia_log_message ("ui creation");
-    if (use_integrated_ui) {
+    /* --classic or the preference: toolbox and diagrams in their own
+     * windows, as in Dia 0.97 */
+    if (use_integrated_ui && prefs.use_integrated_ui) {
       create_integrated_ui ();
     } else {
       create_toolbox ();

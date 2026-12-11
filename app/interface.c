@@ -863,13 +863,12 @@ toolbox_delete (GtkWidget *widget, GdkEvent *event, gpointer data)
  * minimal size). Once the user moved or resized it, the remembered geometry
  * from persistence wins.
  */
-static void
-main_window_set_default_size (GtkWindow *window)
+static GdkRectangle
+get_work_area (void)
 {
   GdkDisplay *display = gdk_display_get_default ();
   GdkMonitor *monitor = NULL;
   GdkRectangle area = { 0, 0, 1024, 768 };
-  int width, height;
 
   if (display) {
     monitor = gdk_display_get_primary_monitor (display);
@@ -881,6 +880,16 @@ main_window_set_default_size (GtkWindow *window)
   if (monitor) {
     gdk_monitor_get_workarea (monitor, &area);
   }
+
+  return area;
+}
+
+
+static void
+main_window_set_default_size (GtkWindow *window)
+{
+  GdkRectangle area = get_work_area ();
+  int width, height;
 
   width = MAX (MIN (area.width, 1024), area.width * 4 / 5);
   height = MAX (MIN (area.height, 700), area.height * 4 / 5);
@@ -1027,7 +1036,13 @@ create_toolbox (void)
   g_object_ref(window);
   gtk_window_set_title (GTK_WINDOW (window), "Dia");
   gtk_window_set_role (GTK_WINDOW (window), "toolbox_window");
-  gtk_window_set_default_size(GTK_WINDOW(window), 146, 349);
+  /* As wide as the tools need and tall enough to show some of the sheet
+   * (146x349 left room for one row of shapes); a size the user chose is
+   * remembered by persistence */
+  gtk_window_set_default_size (GTK_WINDOW (window),
+                               -1,
+                               MAX (MIN (get_work_area ().height, 560),
+                                    get_work_area ().height * 3 / 4));
   g_signal_connect (G_OBJECT (window), "delete_event",
 		    G_CALLBACK (toolbox_delete), window);
   g_signal_connect (G_OBJECT (window), "destroy",

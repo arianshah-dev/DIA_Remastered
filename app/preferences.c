@@ -234,6 +234,16 @@ ui_menubar_toggled (GtkCheckButton *check,
 
 
 static void
+ui_classic_toggled (GtkCheckButton *check,
+                    gpointer        data)
+{
+  /* takes effect at the next start */
+  prefs.use_integrated_ui = !gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check));
+  persistence_set_boolean ("use_integrated_ui", prefs.use_integrated_ui);
+}
+
+
+static void
 ui_toolbox_above_toggled (GtkCheckButton *check,
                           gpointer        data)
 {
@@ -745,6 +755,7 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
   GtkAdjustment *ui_snap_distance_adj;
   GtkAdjustment *ui_scroll_speed_adj;
   GtkAdjustment *ui_zoom_speed_adj;
+  GtkWidget *ui_classic;
   GtkWidget *ui_menubar;
   GtkWidget *ui_toolbox_above;
   GtkWidget *dd_portrait;
@@ -817,6 +828,7 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
                    "ui_snap_distance_adj", &ui_snap_distance_adj,
                    "ui_scroll_speed_adj", &ui_scroll_speed_adj,
                    "ui_zoom_speed_adj", &ui_zoom_speed_adj,
+                   "ui_classic", &ui_classic,
                    "ui_menubar", &ui_menubar,
                    "ui_toolbox_above", &ui_toolbox_above,
                    /* Diagram Defaults */
@@ -904,6 +916,8 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
   gtk_adjustment_set_value (ui_snap_distance_adj, prefs.snap_distance);
   gtk_adjustment_set_value (ui_scroll_speed_adj, prefs.scroll_speed);
   gtk_adjustment_set_value (ui_zoom_speed_adj, prefs.zoom_speed);
+  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (ui_classic),
+                                !prefs.use_integrated_ui);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (ui_menubar),
                                 prefs.new_view.use_menu_bar);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (ui_toolbox_above),
@@ -1009,6 +1023,7 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
                        "ui_snap_distance_changed", G_CALLBACK (ui_snap_distance_changed),
                        "ui_scroll_speed_changed", G_CALLBACK (ui_scroll_speed_changed),
                        "ui_zoom_speed_changed", G_CALLBACK (ui_zoom_speed_changed),
+                       "ui_classic_toggled", G_CALLBACK (ui_classic_toggled),
                        "ui_menubar_toggled", G_CALLBACK (ui_menubar_toggled),
                        "ui_toolbox_above_toggled", G_CALLBACK (ui_toolbox_above_toggled),
                        /* Diagram Defaults */
@@ -1092,6 +1107,7 @@ dia_preferences_init (void)
   prefs.snap_distance = persistence_register_integer ("snap_distance", 10);
   prefs.scroll_speed = persistence_register_integer ("scroll_speed", 100);
   prefs.zoom_speed = persistence_register_integer ("zoom_speed", 100);
+  prefs.use_integrated_ui = persistence_register_boolean ("use_integrated_ui", TRUE);
   prefs.new_view.use_menu_bar = persistence_register_boolean ("use_menu_bar", TRUE);
   prefs.toolbox_on_top = persistence_register_boolean ("toolbox_on_top", FALSE);
 

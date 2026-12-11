@@ -2372,7 +2372,11 @@ msgstr "Klassischer Modus"
 msgid "Use _Menu Bar"
 msgstr "_Menüleiste verwenden"
 
-#: data/ui/preferences-dialog.ui:422
+#: data/ui/preferences-dialog.ui:405
+msgid "Toolbox and diagrams in separate _windows (as in Dia 0.97, after a restart)"
+msgstr "Werkzeugkasten und Diagramme in eigenen _Fenstern (wie in Dia 0.97, nach Neustart)"
+
+#: data/ui/preferences-dialog.ui:439
 msgid "Keep _toolbox above diagram"
 msgstr "_Werkzeugkasten über dem Diagramm halten"
 

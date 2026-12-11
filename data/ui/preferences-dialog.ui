@@ -401,6 +401,23 @@
               </packing>
             </child>
             <child>
+              <object class="GtkCheckButton" id="ui_classic">
+                <property name="label" translatable="yes">Toolbox and diagrams in separate _windows (as in Dia 0.97, after a restart)</property>
+                <property name="visible">True</property>
+                <property name="can-focus">True</property>
+                <property name="receives-default">False</property>
+                <property name="hexpand">True</property>
+                <property name="use-underline">True</property>
+                <property name="draw-indicator">True</property>
+                <signal name="toggled" handler="ui_classic_toggled" swapped="no"/>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">10</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
               <object class="GtkCheckButton" id="ui_menubar">
                 <property name="label" translatable="yes">Use _Menu Bar</property>
                 <property name="visible">True</property>
@@ -413,7 +430,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">11</property>
                 <property name="width">2</property>
               </packing>
             </child>
@@ -430,7 +447,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">12</property>
                 <property name="width">2</property>
               </packing>
             </child>

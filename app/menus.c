@@ -1192,12 +1192,14 @@ menus_create_display_menubar (GtkUIManager   **ui_manager,
 
 
   *actions = create_or_ref_display_actions (TRUE);
-  tool_actions = create_or_ref_tool_actions ();
+  /* shared by all displays and kept: clearing it here left
+   * menus_get_tool_actions() returning NULL in the classic mode */
+  if (tool_actions == NULL)
+    tool_actions = create_or_ref_tool_actions ();
 
   *ui_manager = gtk_ui_manager_new ();
   gtk_ui_manager_insert_action_group (*ui_manager, *actions, 0);
   gtk_ui_manager_insert_action_group (*ui_manager, tool_actions, 0);
-  g_clear_object (&tool_actions);
 
   uifile = dia_builder_path ("ui/display-ui.xml");
   if (!gtk_ui_manager_add_ui_from_file (*ui_manager, uifile, &error)) {
