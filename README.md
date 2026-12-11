@@ -99,6 +99,12 @@ benutzen dieselben Einstellungen und eigenen Objektbögen in
   die Datei `pluginrc` lag, also ab dem zweiten Start und mit den
   Einstellungen von Dia 0.97 sofort. Das XSLT-Plug-in gab beim Laden Daten
   frei, die Dia danach noch brauchte.
+- Eigene Kopien mitgelieferter Objektbögen (etwa ein mit Dia 0.97 um eigene
+  Objekte erweiterter Bogen „Netzwerk") lösen keinen Hinweis und keinen
+  zusätzlichen Bogen „… [Copy of system]" mehr aus, nur weil die Datei des
+  mitgelieferten Bogens neuer ist. Dia meldet sich nur noch, wenn der
+  mitgelieferte Bogen wirklich Objekte enthält, die in der eigenen Kopie
+  fehlen.
 - Das Handbuch ist dabei: *Hilfe → Hilfe* (F1) öffnet es auf Deutsch (oder
   Englisch, Französisch, Baskisch, je nach Sprache von Windows), auch wenn
   der Windows-Benutzername Umlaute enthält.

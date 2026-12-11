@@ -204,6 +204,75 @@ load_sheets_from_dir (const char *directory,
 }
 
 
+/*
+ * Whether the system sheet, its <contents> @contents, offers an object
+ * (or a variant of one) that the user's own copy @user_sheet lacks.
+ * Objects Dia does not know do not count, they would not show.
+ */
+static gboolean
+sheet_offers_new_objects (Sheet *user_sheet, xmlNodePtr contents, xmlNsPtr ns)
+{
+  xmlNodePtr node;
+
+  for (node = contents->xmlChildrenNode; node != NULL; node = node->next) {
+    DiaObjectType *otype;
+    xmlChar *ot_name;
+    xmlChar *tmp;
+    int intdata = 0;
+    gboolean known = FALSE;
+    GSList *list;
+
+    if (node->type != XML_ELEMENT_NODE || node->ns != ns) {
+      continue;
+    }
+
+    if (xmlStrcmp (node->name, (const xmlChar *) "object") &&
+        xmlStrcmp (node->name, (const xmlChar *) "shape")) {
+      continue;
+    }
+
+    ot_name = xmlGetProp (node, (const xmlChar *) "name");
+    otype = ot_name ? object_get_type ((char *) ot_name) : NULL;
+    if (otype == NULL) {
+      dia_clear_xml_string (&ot_name);
+      continue;
+    }
+
+    tmp = xmlGetProp (node, (const xmlChar *) "intdata");
+    if (tmp) {
+      char *p;
+
+      intdata = (int) strtol ((char *) tmp, &p, 0);
+      if (*p != 0) {
+        intdata = 0;
+      }
+      dia_clear_xml_string (&tmp);
+    }
+
+    for (list = user_sheet->objects; list != NULL; list = g_slist_next (list)) {
+      SheetObject *sheet_obj = list->data;
+
+      if (g_strcmp0 (sheet_obj->object_type, (char *) ot_name) != 0) {
+        continue;
+      }
+
+      if (!(otype->flags & DIA_OBJECT_HAS_VARIANTS) ||
+          GPOINTER_TO_INT (sheet_obj->user_data) == intdata) {
+        known = TRUE;
+        break;
+      }
+    }
+    dia_clear_xml_string (&ot_name);
+
+    if (!known) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+
 static void
 load_register_sheet (const char *dirname,
                      const char *filename,
@@ -342,7 +411,11 @@ load_register_sheet (const char *dirname,
       stat_ret = g_stat (filename, &this_file);
       g_assert (!stat_ret);
 
-      if (this_file.st_mtime > first_file.st_mtime) {
+      /* A newer file alone is no news: the user's copy may well hold
+       * every object of it (as copies of Dia 0.97 sheets do, whose
+       * objects did not change), then it just shadows this sheet. */
+      if (this_file.st_mtime > first_file.st_mtime &&
+          sheet_offers_new_objects (sheetp->data, contents, ns)) {
         char *tmp2 = g_strdup_printf ("%s [Copy of system]", name);
         message_notice (_("The system sheet '%s' appears to be more recent"
                           " than your custom\n"

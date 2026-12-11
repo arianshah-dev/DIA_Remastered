@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <sheet xmlns="http://www.lysator.liu.se/~alla/dia/dia-sheet-ns">
-  <!--Dies ist eine von Dia 0.97 mit dem Bogen-Editor geänderte Kopie-->
+  <!--Dies ist eine von Dia 0.97 mit dem Bogen-Editor geänderte Kopie des
+      Bogens Network: alle Objekte des Originals, dann die eigenen-->
   <name>Network</name>
   <name xml:lang="de">Netzwerk</name>
   <name xml:lang="fr">Réseau</name>
@@ -9,22 +10,117 @@
   <contents>
     <object name="Network - General Computer (Tower)">
       <description>Computer</description>
-      <description xml:lang="de">Computer</description>
-    </object>
-    <object name="Netzwerk - Switch 24 Port">
-      <description>Switch 24 Port</description>
     </object>
     <object name="Network - General Monitor (With Stand)">
       <description>Monitor</description>
-      <description xml:lang="de">Bildschirm</description>
+    </object>
+    <object name="Network - Storage">
+      <description>Speicher</description>
     </object>
     <object name="Network - Bus">
-      <description>Ethernet bus</description>
-      <description xml:lang="de">Ethernet-Bus</description>
+      <description>Ethernet-Bus</description>
+    </object>
+    <object name="Network - General Printer">
+      <description>Einfacher Drucker</description>
+    </object>
+    <object name="Network - WAN Connection">
+      <description>WAN-Anschluss</description>
+    </object>
+    <object name="Network - WAN Link">
+      <description>WAN-Verbindung</description>
     </object>
     <object name="Network - Hub">
-      <description>Stackable hub or switch</description>
-      <description xml:lang="de">Stapelbarer Hub oder Switch</description>
+      <description>Stapelbarer Hub oder Switch</description>
+    </object>
+    <object name="Network - Modular Switch">
+      <description>Modulares Switch-System</description>
+    </object>
+    <object name="Network - Patch Panel">
+      <description>Patchleiste mit 24 Anschlüssen</description>
+    </object>
+    <object name="Network - RJ45 Wall-Plug">
+      <description>RJ45-Steckdose</description>
+    </object>
+    <object name="Network - scEAD Wall-Plug">
+      <description>Steckdose für das Verkabelungssystem scEAD</description>
+    </object>
+    <object name="Network - Modem">
+      <description>Einfaches Modem</description>
+    </object>
+    <object name="Network - Antenna">
+      <description>Antenne zur drahtlosen Übertragung</description>
+    </object>
+    <object name="Network - Base Station">
+      <description>Mobilfunk-Basisstation</description>
+    </object>
+    <object name="Network - Cloud">
+      <description>Netzwerkwolke</description>
+    </object>
+    <object name="Network - Radio Cell">
+      <description>Mobilfunkzelle</description>
+    </object>
+    <object name="Network - Router Symbol">
+      <description>Router-Symbol</description>
+    </object>
+    <object name="Network - Switch Symbol">
+      <description>Switch-Symbol</description>
+    </object>
+    <object name="Network - Switch ATM Symbol">
+      <description>ATM-Switch-Symbol</description>
+    </object>
+    <object name="Network - Firewall">
+      <description>Firewall-Router</description>
+    </object>
+    <object name="Network - A Workstation Monitor">
+      <description>Workstation-Monitor</description>
+    </object>
+    <object name="Network - A Workstation">
+      <description>UNIX-Workstation</description>
+    </object>
+    <object name="Network - A Desktop PC">
+      <description>Desktop-PC</description>
+    </object>
+    <object name="Network - Laptop Computer">
+      <description>Laptop</description>
+    </object>
+    <object name="Network - A Bigtower PC">
+      <description>Bigtower-PC</description>
+    </object>
+    <object name="Network - A Miditower PC">
+      <description>Miditower-PC</description>
+    </object>
+    <object name="Network - A Minitower PC">
+      <description>Minitower-PC</description>
+    </object>
+    <object name="Network - An amplifier speaker">
+      <description>Lautsprecher mit eingebautem Verstärker</description>
+    </object>
+    <object name="Network - A speaker">
+      <description>Lautsprecher ohne Verstärker</description>
+    </object>
+    <object name="Network - A Diskette">
+      <description>3 1/2 Zoll-Diskette</description>
+    </object>
+    <object name="Network - A ZIP Disk">
+      <description>ZIP-Diskette</description>
+    </object>
+    <object name="Network - An external DAT drive">
+      <description>Externes DAT-Laufwerk</description>
+    </object>
+    <object name="Network - A Mobile Phone">
+      <description>Mobiltelefon</description>
+    </object>
+    <object name="Network - A Telephone">
+      <description>Telefon</description>
+    </object>
+    <object name="Network - Plotter">
+      <description>Plotter</description>
+    </object>
+    <object name="Network - Digitizing Board">
+      <description>Digitalisierbrett</description>
+    </object>
+    <object name="Netzwerk - Switch 24 Port">
+      <description>Switch 24 Port</description>
     </object>
     <object name="Cisco - Router">
       <description>Router</description>
