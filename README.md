@@ -89,6 +89,9 @@ benutzen dieselben Einstellungen und eigenen Objektbögen in
   Kommandozeile (`--version`, `--list-filters`, Exportmeldungen) kommen in
   Skripten und Umleitungen an, und `dia -t png -O Ordner …` schreibt in den
   angegebenen Ordner.
+- Das Handbuch ist dabei: *Hilfe → Hilfe* (F1) öffnet es auf Deutsch (oder
+  Englisch, Französisch, Baskisch, je nach Sprache von Windows), auch wenn
+  der Windows-Benutzername Umlaute enthält.
 - Die Entwickler-Menüs „Debug" und „Test" einiger Plug-ins sind ausgeblendet.
   Wer sie braucht, setzt die Umgebungsvariable `DIA_DEBUG_MENU=1`.
 - Die deutsche Übersetzung ist vollständig.
@@ -168,7 +171,8 @@ every button stay as people know them from Dia 0.97. What changes:
   the same goes for EMF and WMF export
 - a "Classic Mode" preference brings back separate toolbox and diagram
   windows as in Dia 0.97
-- a complete German translation, a Windows installer and a portable build
+- a complete German translation, the manual (F1), a Windows installer and
+  a portable build
 
 Downloads are on the [Releases](https://github.com/arianshah-dev/DIA_Remastered/releases)
 page and as artifacts of every [CI run](https://github.com/arianshah-dev/DIA_Remastered/actions/workflows/build.yml).
