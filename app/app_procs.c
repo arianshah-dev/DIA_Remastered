@@ -596,7 +596,7 @@ app_init (int argc, char **argv)
      N_("LAYER,LAYER,...")},
     {"nosplash", 'n', 0, G_OPTION_ARG_NONE, &nosplash,
      N_("Don't show the splash screen"), NULL },
-    {"nonew", 'n', 0, G_OPTION_ARG_NONE, &nonew,
+    {"nonew", '\0', 0, G_OPTION_ARG_NONE, &nonew,
      N_("Don't create an empty diagram"), NULL },
     {"classic", '\0', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &use_integrated_ui,
      N_("Start classic user interface (no diagrams in tabs)"), NULL },
@@ -644,8 +644,23 @@ app_init (int argc, char **argv)
   g_option_context_add_group (context, gtk_get_option_group (FALSE));
   if (argv) {
     GError *error = NULL;
+    gboolean parsed;
 
-    if (!g_option_context_parse (context, &argc, &argv, &error)) {
+#ifdef G_OS_WIN32
+    {
+      /* The C runtime hands us argv in the ANSI code page, which can not
+       * represent every file name (e.g. ones opened by double click from
+       * the Explorer). Parse the UTF-16 command line instead. */
+      char **args = g_win32_get_command_line ();
+
+      parsed = g_option_context_parse_strv (context, &args, &error);
+      g_strfreev (args);
+    }
+#else
+    parsed = g_option_context_parse (context, &argc, &argv, &error);
+#endif
+
+    if (!parsed) {
       if (error) { /* IMO !error here is a bug upstream, triggered e.g. with --gdk-debug=updates */
         g_printerr ("%s", error->message);
         g_clear_error (&error);

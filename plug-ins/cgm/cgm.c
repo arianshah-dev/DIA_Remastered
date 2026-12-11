@@ -179,16 +179,16 @@ init_fonts(void)
     static gboolean alreadyrun = FALSE;
     GString *str;
     gint i;
-    PangoContext *context;
-    PangoFontFamily **families;
-    int n_families;
+    PangoFontFamily **families = NULL;
+    int n_families = 0;
     const char *familyname;
 
     if (alreadyrun) return;
     alreadyrun = TRUE;
 
-    context = gdk_pango_context_get();
-    pango_context_list_families(context,&families,&n_families);
+    /* Dia's font context also works without a display (command line
+     * export), gdk_pango_context_get() does not */
+    pango_context_list_families (dia_font_get_context (), &families, &n_families);
 
     fonthash = g_hash_table_new(g_str_hash, g_str_equal);
     str = g_string_new(NULL);
@@ -203,6 +203,8 @@ init_fonts(void)
     fontlist = str->str;
     fontlistlen = str->len;
     g_string_free(str, FALSE);
+    /* the names belong to the families, which belong to the font map */
+    g_free (families);
 }
 
 /* --- CGM line attributes --- */

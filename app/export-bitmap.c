@@ -84,7 +84,9 @@ bitmap_pixels (double base, double scale)
 static double
 bitmap_scale_for_pixels (double base, int pixels)
 {
-  return base > 0.0 ? MAX (1, pixels - 1) / base : 1.0;
+  /* A hair less than exact: base * scale must not end up a rounding
+   * error above pixels - 1, ceil() would add a whole pixel */
+  return base > 0.0 ? MAX (1, pixels - 1) / base * (1.0 - 1e-9) : 1.0;
 }
 
 
