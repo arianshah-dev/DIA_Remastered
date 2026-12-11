@@ -66,6 +66,7 @@ jobs:
   windows:
     name: Windows x64 (installer and portable)
     runs-on: windows-latest
+    timeout-minutes: 120
     defaults:
       run:
         shell: msys2 {0}
@@ -192,26 +193,29 @@ jobs:
           }
           $failed = $false
           # Dia's message box, once its button is there: a box that is
-          # just being made has none yet
-          function Find-Box ($id) {
-            $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $id)
+          # just being made has none yet. A dia.exe of its own shows it.
+          function Find-Box ($since) {
             $buttons = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-            foreach ($w in $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
-              if ($w.Current.ClassName -eq "#32770") {
-                $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
-                if ($b) { return @($w, $b) }
+            foreach ($d in Get-Process dia -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since }) {
+              $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $d.Id)
+              foreach ($w in $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+                if ($w.Current.ClassName -eq "#32770") {
+                  $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
+                  if ($b) { return @($w, $b) }
+                }
               }
             }
             return $null
           }
           foreach ($test in $expected.Keys) {
             $env:DIA_CRASH_TEST = $test
+            $since = (Get-Date).AddSeconds(-1)
             $p = Start-Process -FilePath "$PWD\dist\Dia\bin\dia.exe" -PassThru
             $found = $null
             $deadline = (Get-Date).AddSeconds(90)
-            while (-not $found -and -not $p.HasExited -and (Get-Date) -lt $deadline) {
+            while (-not $found -and (Get-Date) -lt $deadline) {
               Start-Sleep -Seconds 1
-              try { $found = Find-Box $p.Id } catch { $found = $null }
+              try { $found = Find-Box $since } catch { $found = $null }
             }
             $message = ""
             if ($found) {
@@ -226,10 +230,21 @@ jobs:
                 Write-Host "Could not press the button: $_"
               }
             }
-            if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force }
+            if (-not $p.WaitForExit(30000)) {
+              Write-Host "::error title=Crash report::${test}: Dia did not end"; $failed = $true
+            }
+            # the crashed Dia and the one with the message
+            Get-Process dia -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since } |
+              ForEach-Object {
+                if (-not $_.WaitForExit(15000)) {
+                  Write-Host "::error title=Crash report::${test}: dia.exe $($_.Id) did not end"; $failed = $true
+                  Stop-Process -Id $_.Id -Force
+                }
+              }
             $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
             Copy-Item $log "$env:RUNNER_TEMP\dia-crash-$test.log" -ErrorAction SilentlyContinue
-            Write-Host "--- DIA_CRASH_TEST=$test, exit code $($p.ExitCode)"
+            $code = try { "0x{0:x8}" -f $p.ExitCode } catch { "unknown" }
+            Write-Host "--- DIA_CRASH_TEST=$test, exit code $code"
             Write-Host "Message: $message"
             Write-Host $text
             if (-not $found) {
@@ -298,8 +313,10 @@ jobs:
           Write-Host "Open command: $assoc"
 
       # As a user starts it: from a shortcut, German settings, no diagram.
-      # Once with a new profile in a folder named like a user, once from the
-      # Explorer (no console at all) with the profile Dia 0.97 left behind.
+      # Once with a new profile in a folder named like a user; from the
+      # Explorer (no console at all) next to Dia 0.97.2 as dia-installer.de
+      # installs it, with the profile it leaves behind; with a made up
+      # profile of Dia 0.97; that one again as Dia left it, at 200 %.
       - name: Start like a user
         shell: pwsh
         run: |
@@ -318,9 +335,29 @@ jobs:
               Where-Object { $_.StartTime -ge $since.AddSeconds(-1) } | Select-Object -First 1
           }
           $failed = $false
-          # a new profile, one of Dia 0.97, and that one again as Dia left it,
-          # on a screen at 200 %
-          foreach ($case in "new", "dia-0.97", "again-scale-2") {
+          # Dia 0.97.2: its installer registers dia.exe in "App Paths", a
+          # start from the Explorer may get its folder in the PATH
+          $old = $null
+          try {
+            $setup = "$env:RUNNER_TEMP\dia-setup-0.97.2-2-unsigned.exe"
+            & "$env:WINDIR\System32\curl.exe" -sSL --retry 3 -o $setup `
+              "https://sourceforge.net/projects/dia-installer/files/dia-win32-installer/0.97.2/dia-setup-0.97.2-2-unsigned.exe/download"
+            if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne
+                "8257389D6264742D414404BEAAAAC869336C91F9F9AF1E31EE081AA6E7857F3C") { throw "download failed" }
+            $i = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru
+            if (-not $i.WaitForExit(180000)) { Stop-Process -Id $i.Id -Force; throw "the installer did not finish" }
+            $old = Get-ChildItem "${env:ProgramFiles(x86)}\Dia\bin\diaw.exe", "$env:ProgramFiles\Dia\bin\diaw.exe" `
+                     -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $old) { throw "not installed" }
+            Write-Host "Dia 0.97.2: $old"
+            Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\dia.exe",
+                             "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\dia.exe" -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Host "App Paths dia.exe: $($_.'(default)') Path=$($_.Path)" }
+          } catch {
+            Write-Host "::warning title=Start like a user::Dia 0.97.2 not installed: $_"
+          }
+          foreach ($case in "new", "real-0.97", "dia-0.97", "again-scale-2") {
+            if ($case -eq "real-0.97" -and -not $old) { continue }
             $before = Get-Date
             if ($case -eq "new") {
               $profileDir = Join-Path $env:RUNNER_TEMP "Benutzer\Jürgen Müller"
@@ -337,7 +374,20 @@ jobs:
             } else {
               $dotDia = Join-Path $env:USERPROFILE ".dia"
               Remove-Item $dotDia -Recurse -Force -ErrorAction SilentlyContinue
-              Copy-Item -Recurse ".github\dia-0.97-profile" $dotDia
+              if ($case -eq "real-0.97") {
+                # Dia 0.97.2 once, closed window by window as a user would
+                $o = Start-Process -FilePath $old -PassThru
+                Start-Sleep -Seconds 20
+                for ($i = 0; $i -lt 6 -and -not $o.HasExited; $i++) {
+                  $o.Refresh(); $null = $o.CloseMainWindow(); Start-Sleep -Seconds 3
+                }
+                if (-not $o.HasExited) { Stop-Process -Id $o.Id -Force; Write-Host "Dia 0.97.2 did not close" }
+                Write-Host "Dia 0.97.2 left: $((Get-ChildItem $dotDia -Recurse -ErrorAction SilentlyContinue |
+                                                ForEach-Object { $_.Name }) -join ', ')"
+                $before = Get-Date
+              } else {
+                Copy-Item -Recurse ".github\dia-0.97-profile" $dotDia
+              }
               Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList "`"$lnk`""
               for ($i = 0; $i -lt 20 -and -not (Find-Dia $before); $i++) { Start-Sleep -Seconds 1 }
               if (-not (Find-Dia $before)) {

@@ -57,6 +57,9 @@
 #define MAX_FRAMES 40
 /* "libdia.dll!data_string+0x1f (libdia.dll+0x1a2b3)" */
 #define DESCRIPTION_SIZE 1024
+/* dia.exe started again, to show the message of one that has to stop */
+#define STOP_MESSAGE_ARGUMENT "--show-stop-message"
+#define STOP_MESSAGE_VARIABLE L"DIA_STOP_MESSAGE"
 
 static HANDLE log_file = INVALID_HANDLE_VALUE;
 /* where g_print () and messages go besides the log, if anywhere */
@@ -66,9 +69,8 @@ static HANDLE err_handle = NULL;
 static gboolean own_console = FALSE;
 /* only one report, whatever happens while it is written */
 static volatile LONG stopping = 0;
-/* the threads that write the report and show the message */
+/* the thread that writes the report */
 static volatile DWORD reporter = 0;
-static volatile DWORD message_shower = 0;
 /* %USERPROFILE% in UTF-8: the log says so instead of the user's name */
 static char *profile_utf8 = NULL;
 /* the log follows the start, step by step */
@@ -581,9 +583,8 @@ log_foreign_modules (void)
 /* The end                                                          */
 /* ---------------------------------------------------------------- */
 
-/* A thread for the report or the message. One that crashed must not go on
- * painting Dia's windows meanwhile, as a message box would have it do, and
- * one whose stack overflowed has no room left for anything. */
+/* A thread for the report: one whose stack overflowed has no room left for
+ * anything. */
 typedef struct {
   LPTHREAD_START_ROUTINE  func;
   LPVOID                  data;
@@ -634,15 +635,58 @@ run_on_new_thread (NewThread              *thread,
 }
 
 
-static DWORD WINAPI
-message_thread (LPVOID text)
+/* The message comes from a dia.exe of its own. A message box on the thread
+ * that crashed would have it go on painting Dia's windows meanwhile; one on
+ * a new thread never showed in the tests: making the first window of a
+ * thread can wait for the thread that crashed. */
+static gboolean
+start_message_process (const wchar_t *text)
 {
-  message_shower = GetCurrentThreadId ();
+  STARTUPINFOW startup = { .cb = sizeof (STARTUPINFOW) };
+  PROCESS_INFORMATION process;
+  wchar_t exe[MAX_PATH];
+  wchar_t command[MAX_PATH + 32];
+  DWORD n = GetModuleFileNameW (NULL, exe, MAX_PATH);
 
-  MessageBoxW (NULL, text, L"Dia Remastered",
-               MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+  if (n == 0 || n >= MAX_PATH ||
+      !SetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, text)) {
+    return FALSE;
+  }
 
-  return 0;
+  wcscpy (command, L"\"");
+  wcscat (command, exe);
+  wcscat (command, L"\" " STOP_MESSAGE_ARGUMENT);
+
+  if (!CreateProcessW (exe, command, NULL, NULL, FALSE, 0, NULL, NULL,
+                       &startup, &process)) {
+    return FALSE;
+  }
+
+  /* in front, even if Dia was not */
+  AllowSetForegroundWindow (process.dwProcessId);
+  CloseHandle (process.hThread);
+  CloseHandle (process.hProcess);
+
+  return TRUE;
+}
+
+
+/* The dia.exe that shows the message, see start_message_process () */
+static void
+show_message_and_exit (void)
+{
+  DWORD size = GetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, NULL, 0);
+  wchar_t *text = size > 0 ? malloc (size * sizeof (wchar_t)) : NULL;
+
+  /* sharp on a screen at 125 % or more */
+  SetProcessDPIAware ();
+
+  if (text != NULL && GetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, text, size) > 0) {
+    MessageBoxW (NULL, text, L"Dia Remastered",
+                 MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+  }
+
+  ExitProcess (0);
 }
 
 
@@ -650,7 +694,6 @@ message_thread (LPVOID text)
 static void
 show_stop_message (const char *what)
 {
-  static NewThread thread;
   wchar_t log_path[MAX_PATH * 2] = L"";
   const wchar_t *shown = log_path;
   char *path = NULL;
@@ -688,11 +731,12 @@ show_stop_message (const char *what)
   }
 
   wide = g_utf8_to_utf16 (text, -1, NULL, NULL, NULL);
-  if (run_on_new_thread (&thread, message_thread,
-                         wide ? (LPVOID) wide :
-                                (LPVOID) L"Dia Remastered has to stop because of an error.")) {
-    g_free (wide);
+  if (!start_message_process (wide ? wide :
+                              L"Dia Remastered has to stop because of an error.")) {
+    log_line ("The message could not be shown");
   }
+
+  g_free (wide);
 
   g_free (text);
   g_free (path);
@@ -707,8 +751,8 @@ stop_report (const char *what, const CONTEXT *context)
 
   if (InterlockedExchange (&stopping, 1) != 0) {
     /* Another thread writes the report, the program ends with it. A crash
-     * while writing it or showing the message ends the program now. */
-    if (me != reporter && me != message_shower) {
+     * while writing it ends the program now. */
+    if (me != reporter) {
       Sleep (INFINITE);
     }
     return;
@@ -972,6 +1016,23 @@ log_environment (void)
 }
 
 
+/* a folder on a local disk: a network folder, or one on a drive that has to
+ * spin up, can keep a look at it waiting for many seconds */
+static gboolean
+is_local_folder (const wchar_t *dir)
+{
+  wchar_t root[] = L"C:\\";
+
+  if (dir[0] == 0 || dir[1] != L':') {
+    return FALSE;
+  }
+
+  root[0] = dir[0];
+
+  return GetDriveTypeW (root) == DRIVE_FIXED;
+}
+
+
 /* GTK or GLib DLLs of other programs on the PATH */
 static void
 log_path_dlls (void)
@@ -1004,7 +1065,7 @@ log_path_dlls (void)
       *next++ = 0;
     }
 
-    if (*dir != 0 && _wcsicmp (dir, dia_bin) != 0 && wcslen (dir) < MAX_PATH) {
+    if (is_local_folder (dir) && _wcsicmp (dir, dia_bin) != 0 && wcslen (dir) < MAX_PATH) {
       for (gsize i = 0; i < G_N_ELEMENTS (dlls); i++) {
         wchar_t file[MAX_PATH * 2];
         char shown[MAX_PATH * 6];
@@ -1152,6 +1213,11 @@ dia_win32_startup (int argc, char **argv)
   HANDLE std_out = GetStdHandle (STD_OUTPUT_HANDLE);
   HANDLE std_err = GetStdHandle (STD_ERROR_HANDLE);
 
+  /* only there to show the message of a Dia that has to stop */
+  if (argc == 2 && strcmp (argv[1], STOP_MESSAGE_ARGUMENT) == 0) {
+    show_message_and_exit ();
+  }
+
   if (handle_usable (std_out)) {
     out_handle = std_out;
   }
@@ -1268,6 +1334,32 @@ crash_test (gpointer data)
 }
 
 
+/* the screens: their size and scale tell about drawing problems */
+static void
+log_screens (void)
+{
+  GdkDisplay *display = gdk_display_get_default ();
+  int n = display != NULL ? gdk_display_get_n_monitors (display) : 0;
+
+  for (int i = 0; i < n; i++) {
+    GdkMonitor *monitor = gdk_display_get_monitor (display, i);
+    GdkRectangle area;
+    char line[256];
+
+    if (monitor == NULL) {
+      continue;
+    }
+
+    gdk_monitor_get_geometry (monitor, &area);
+    snprintf (line, sizeof (line), "Screen %d: %dx%d at %d,%d, scale %d%s",
+              i + 1, area.width, area.height, area.x, area.y,
+              gdk_monitor_get_scale_factor (monitor),
+              gdk_monitor_is_primary (monitor) ? ", primary" : "");
+    log_line (line);
+  }
+}
+
+
 /**
  * dia_win32_ui_started:
  *
@@ -1281,6 +1373,7 @@ dia_win32_ui_started (void)
 
   log_line ("User interface started");
   ui_started = TRUE;
+  log_screens ();
 
   if (trace_start && !verbose) {
     dia_log_message_enable (FALSE);
