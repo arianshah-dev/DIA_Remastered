@@ -1,5 +1,6 @@
 #include <config.h>
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <glib.h>
 #include <gtk/gtk.h> /* just for version */
@@ -14,6 +15,10 @@
 #include "interface.h"
 
 static void dia_redirect_console (void);
+static void dia_log_to (HANDLE std_out);
+
+/* Started from a console, Dia writes there (see dia_redirect_console) */
+static gboolean dia_attached_console = FALSE;
 
 /* In case we build this as a windowed application */
 
@@ -48,6 +53,17 @@ WinMain (struct HINSTANCE__ *hInstance,
 
   if (!app_is_interactive())
     return 0;
+
+  if (dia_attached_console)
+    {
+      /* The user interface goes on by itself: closing the console must
+       * not close Dia with it. Messages go to the log file from now on. */
+      fflush (stdout);
+      fflush (stderr);
+      FreeConsole ();
+      dia_attached_console = FALSE;
+      dia_log_to (GetStdHandle (STD_OUTPUT_HANDLE));
+    }
 
   toolbox_show();
 
@@ -116,6 +132,40 @@ dia_std_handle_usable (HANDLE handle)
 static void
 dia_redirect_console (void)
 {
+  HANDLE std_out = GetStdHandle (STD_OUTPUT_HANDLE);
+  HANDLE std_err = GetStdHandle (STD_ERROR_HANDLE);
+
+  /* Run from a script or with its output redirected: behave as on other
+   * systems, so --version, --help, --list-filters and exports from the
+   * command line report there. This used to go into a pipe-less void. */
+  if (dia_std_handle_usable (std_err))
+    return;
+
+  /* Typed into a console (cmd.exe, PowerShell): a windows program gets no
+   * console of its own, so --version, --help, --list-filters and command
+   * line exports reported nothing. Write to the console it was started
+   * from instead, until the user interface starts (see WinMain). */
+  if (!dia_std_handle_usable (std_out) && AttachConsole (ATTACH_PARENT_PROCESS))
+    {
+      if (freopen ("CONOUT$", "w", stdout) != NULL
+          && freopen ("CONOUT$", "w", stderr) != NULL)
+        {
+          /* Ctrl+C there is meant for the console's own commands */
+          SetConsoleCtrlHandler (NULL, TRUE);
+          dia_attached_console = TRUE;
+          return;
+        }
+      FreeConsole ();
+    }
+
+  dia_log_to (std_out);
+}
+
+/* Messages go to the standard output if there is one, otherwise to
+ * dia--VERSION.log in the temporary folder */
+static void
+dia_log_to (HANDLE std_out)
+{
   const gchar *log_domains[] =
   {
     "GLib", "GModule", "GThread", "GLib-GObject",
@@ -127,17 +177,9 @@ dia_redirect_console (void)
   static int MAX_TRIES = 16;
   int i = 0;
   HANDLE file = INVALID_HANDLE_VALUE;
-  HANDLE std_out = GetStdHandle (STD_OUTPUT_HANDLE);
-  HANDLE std_err = GetStdHandle (STD_ERROR_HANDLE);
   char logname[] = "dia--" VERSION ".log";
   char* redirected = NULL;
   gboolean verbose = TRUE;
-
-  /* Run from a script or with its output redirected: behave as on other
-   * systems, so --version, --help, --list-filters and exports from the
-   * command line report there. This used to go into a pipe-less void. */
-  if (dia_std_handle_usable (std_err))
-    return;
 
   if (dia_std_handle_usable (std_out))
     {
