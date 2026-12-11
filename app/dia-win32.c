@@ -671,18 +671,43 @@ start_message_process (const wchar_t *text)
 }
 
 
-/* The dia.exe that shows the message, see start_message_process () */
+/* The dia.exe that shows the message, see start_message_process (). With
+ * GTK, as Dia: the text can be copied. */
 static void
 show_message_and_exit (void)
 {
   DWORD size = GetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, NULL, 0);
-  wchar_t *text = size > 0 ? malloc (size * sizeof (wchar_t)) : NULL;
+  wchar_t *wide = size > 0 ? malloc (size * sizeof (wchar_t)) : NULL;
+  char *text = NULL;
 
-  /* sharp on a screen at 125 % or more */
-  SetProcessDPIAware ();
+  if (wide != NULL && GetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, wide, size) > 0) {
+    text = g_utf16_to_utf8 (wide, -1, NULL, NULL, NULL);
+  }
 
-  if (text != NULL && GetEnvironmentVariableW (STOP_MESSAGE_VARIABLE, text, size) > 0) {
-    MessageBoxW (NULL, text, L"Dia Remastered",
+  if (text != NULL && gtk_init_check (NULL, NULL)) {
+    GtkWidget *dialog = gtk_message_dialog_new (NULL, 0, GTK_MESSAGE_ERROR,
+                                                GTK_BUTTONS_CLOSE, "%s", text);
+    GtkWidget *area = gtk_message_dialog_get_message_area (GTK_MESSAGE_DIALOG (dialog));
+    GList *children = gtk_container_get_children (GTK_CONTAINER (area));
+
+    for (GList *l = children; l != NULL; l = l->next) {
+      if (GTK_IS_LABEL (l->data)) {
+        gtk_label_set_selectable (GTK_LABEL (l->data), TRUE);
+      }
+    }
+    g_list_free (children);
+
+    gtk_window_set_title (GTK_WINDOW (dialog), "Dia Remastered");
+    gtk_window_set_position (GTK_WINDOW (dialog), GTK_WIN_POS_CENTER);
+    gtk_window_set_keep_above (GTK_WINDOW (dialog), TRUE);
+    /* not all of the text selected */
+    gtk_widget_grab_focus (gtk_dialog_get_widget_for_response (GTK_DIALOG (dialog),
+                                                               GTK_RESPONSE_CLOSE));
+    gtk_dialog_run (GTK_DIALOG (dialog));
+  } else if (wide != NULL) {
+    /* sharp on a screen at 125 % or more */
+    SetProcessDPIAware ();
+    MessageBoxW (NULL, wide, L"Dia Remastered",
                  MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
   }
 

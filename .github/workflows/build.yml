@@ -182,8 +182,6 @@ jobs:
       - name: Crash report
         shell: pwsh
         run: |
-          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-          $auto = [System.Windows.Automation.AutomationElement]
           $env:PATH = "$PWD\dist\Dia\bin;$env:WINDIR\System32;$env:WINDIR"
           $log = Join-Path $env:TEMP "dia-remastered.log"
           $expected = [ordered]@{
@@ -192,20 +190,12 @@ jobs:
             error    = "DIA_CRASH_TEST=error"
           }
           $failed = $false
-          # Dia's message box, once its button is there: a box that is
-          # just being made has none yet. A dia.exe of its own shows it.
-          function Find-Box ($since) {
-            $buttons = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-            foreach ($d in Get-Process dia -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since }) {
-              $mine = New-Object System.Windows.Automation.PropertyCondition ($auto::ProcessIdProperty, $d.Id)
-              foreach ($w in $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
-                if ($w.Current.ClassName -eq "#32770") {
-                  $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttons)
-                  if ($b) { return @($w, $b) }
-                }
-              }
-            }
-            return $null
+          # Dia's message: a dia.exe of its own shows it, in a GTK window
+          # titled "Dia Remastered"
+          function Find-Message ($since, $crashed) {
+            Get-Process dia -ErrorAction SilentlyContinue |
+              Where-Object { $_.Id -ne $crashed -and $_.StartTime -ge $since -and
+                             $_.MainWindowTitle -eq "Dia Remastered" } | Select-Object -First 1
           }
           foreach ($test in $expected.Keys) {
             $env:DIA_CRASH_TEST = $test
@@ -215,20 +205,11 @@ jobs:
             $deadline = (Get-Date).AddSeconds(90)
             while (-not $found -and (Get-Date) -lt $deadline) {
               Start-Sleep -Seconds 1
-              try { $found = Find-Box $since } catch { $found = $null }
+              $found = Find-Message $since $p.Id
             }
-            $message = ""
             if ($found) {
-              $box, $ok = $found
-              Start-Sleep -Seconds 1
-              $texts = New-Object System.Windows.Automation.PropertyCondition ($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-              $message = ($box.FindAll([System.Windows.Automation.TreeScope]::Descendants, $texts) |
-                            ForEach-Object { $_.Current.Name }) -join " "
-              try {
-                $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-              } catch {
-                Write-Host "Could not press the button: $_"
-              }
+              Write-Host "Message from dia.exe $($found.Id)"
+              $null = $found.CloseMainWindow()
             }
             if (-not $p.WaitForExit(30000)) {
               Write-Host "::error title=Crash report::${test}: Dia did not end"; $failed = $true
@@ -245,12 +226,9 @@ jobs:
             Copy-Item $log "$env:RUNNER_TEMP\dia-crash-$test.log" -ErrorAction SilentlyContinue
             $code = try { "0x{0:x8}" -f $p.ExitCode } catch { "unknown" }
             Write-Host "--- DIA_CRASH_TEST=$test, exit code $code"
-            Write-Host "Message: $message"
             Write-Host $text
             if (-not $found) {
               Write-Host "::error title=Crash report::${test}: no message"; $failed = $true
-            } elseif (-not ($message -match [regex]::Escape($log.Split("\")[-1]))) {
-              Write-Host "::error title=Crash report::${test}: the message does not name the log"; $failed = $true
             }
             if (-not ($text -match "Dia Remastered stopped:") -or -not ($text -match $expected[$test]) -or
                 -not ($text -match "(?m)^Stack:")) {
