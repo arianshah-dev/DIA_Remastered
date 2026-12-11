@@ -126,6 +126,13 @@ jobs:
       - name: Install
         run: meson install -C _build
 
+      # The manual for Help > Help (F1), made with MSYS2's own xsltproc
+      # and DocBook stylesheets: the native ones can't find their catalog
+      - name: Manual
+        run: |
+          pacman -S --noconfirm --needed libxslt docbook-xml docbook-xsl
+          XSLTPROC=/usr/bin/xsltproc bash build-aux/windows/manual.sh _install/share/dia/help
+
       - name: Bundle
         run: bash build-aux/windows/bundle.sh _install dist/Dia
 
@@ -209,6 +216,9 @@ jobs:
           }
           $out = Run-Dia "--version"
           if (-not ($out -match "Dia version")) { Write-Host "::error::installed dia.exe does not start"; exit 1 }
+          if (-not (Test-Path "$target\share\dia\help\de\index.html")) {
+            Write-Host "::error::the manual is not installed"; exit 1
+          }
           # the installed copy finds its shapes, sheets and plug-ins
           $png = "$env:RUNNER_TEMP\installed-export.png"
           $null = Run-Dia "-t cairo-png -e `"$png`" `"$PWD\samples\Circuit.dia`""

@@ -55,18 +55,34 @@
  */
 
 #ifdef G_OS_WIN32
+#include <wchar.h>
 /*
  * Instead of polluting the Dia namespace with windoze headers, declare the
  * required prototype here. This is bad style, but not as bad as namespace
  * clashes to be resolved without C++   --hb
  */
-long __stdcall
-ShellExecuteA (long        hwnd,
-               const char* lpOperation,
-               const char* lpFile,
-               const char* lpParameters,
-               const char* lpDirectory,
-               int         nShowCmd);
+void * __stdcall
+ShellExecuteW (void          *hwnd,
+               const wchar_t *lpOperation,
+               const wchar_t *lpFile,
+               const wchar_t *lpParameters,
+               const wchar_t *lpDirectory,
+               int            nShowCmd);
+#define SW_SHOWNORMAL 1
+
+/* Open a file or a web address with the program Windows has for it.
+ * The names are UTF-8: the ANSI functions used before failed on paths
+ * outside of the code page, like a user folder "C:\Users\Łukasz". */
+static void
+dia_win32_open (const char *file_or_url)
+{
+  wchar_t *file = (wchar_t *) g_utf8_to_utf16 (file_or_url, -1, NULL, NULL, NULL);
+
+  if (file) {
+    ShellExecuteW (NULL, L"open", file, NULL, NULL, SW_SHOWNORMAL);
+  }
+  g_free (file);
+}
 #endif
 
 #include "app_procs.h"
@@ -1061,6 +1077,7 @@ help_manual_callback (GtkAction *action)
                                G_DIR_SEPARATOR_S "dia-manual.chm",
                                NULL);
       if (!g_file_test (helpindex, G_FILE_TEST_EXISTS)) {
+        g_clear_pointer (&helpindex, g_free);
         helpindex = g_strconcat (helpdir,
                                  G_DIR_SEPARATOR_S,
                                  dentry,
@@ -1085,8 +1102,7 @@ help_manual_callback (GtkAction *action)
   }
 
 #ifdef G_OS_WIN32
-# define SW_SHOWNORMAL 1
-  ShellExecuteA (0, "open", helpindex, NULL, helpdir, SW_SHOWNORMAL);
+  dia_win32_open (helpindex);
 #else
   command = g_strdup_printf ("file://%s", helpindex);
   gtk_show_uri (screen, command, gtk_get_current_event_time (), NULL);
@@ -1102,7 +1118,7 @@ activate_url (GtkWidget   *parent,
               gpointer     data)
 {
 #ifdef G_OS_WIN32
-  ShellExecuteA (0, "open", link, NULL, NULL, SW_SHOWNORMAL);
+  dia_win32_open (link);
 #else
   GdkScreen *screen;
 
