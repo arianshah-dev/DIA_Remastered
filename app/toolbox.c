@@ -206,6 +206,8 @@ const int num_tools = NUM_TOOLS;
 
 #define COLUMNS   4
 #define ROWS      3
+/* tool buttons in a row of the toolbox, as in Dia 0.97 */
+#define TOOL_COLUMNS 4
 
 static GtkWidget *tool_widgets[NUM_TOOLS];
 
@@ -597,6 +599,7 @@ create_sheet_dropdown_menu(GtkWidget *parent)
   GList *sheet_names = get_sheet_names();
   GtkTreeIter iter;
   GList *l;
+  int tool_width = 0;
 
   if (!sheet_menu.store) {
     sheet_menu.store = gtk_tree_store_new (N_COL,
@@ -705,7 +708,14 @@ create_sheet_dropdown_menu(GtkWidget *parent)
                                         NULL, NULL);
   }
 
-  /*    gtk_widget_set_size_request(sheet_option_menu, 20, -1);*/
+  /* The widest child decides how wide the toolbox is and so how many
+   * tools fit in a row. That used to be this menu, whose width depends on
+   * the language, so make it as wide as a row of tools. */
+  gtk_widget_get_preferred_width (tool_widgets[0], NULL, &tool_width);
+  gtk_widget_set_size_request (sheet_menu.combo,
+                               TOOL_COLUMNS * tool_width +
+                               (TOOL_COLUMNS - 1) * GTK_WRAP_BOX (parent)->hspacing,
+                               -1);
   gtk_wrap_box_pack_wrapped (GTK_WRAP_BOX(parent), sheet_menu.combo,
 			    TRUE, TRUE, FALSE, FALSE, TRUE);
   /* 15 was a magic number that goes beyond the standard objects and the divider. */
@@ -760,13 +770,16 @@ create_sheets(GtkWidget *parent)
   gtk_container_add(GTK_CONTAINER(swin), sheet_wbox);
   gtk_widget_show(sheet_wbox);
 
-  sheetname = persistence_register_string("last-sheet-selected", _("Flowchart"));
-  sheet = get_sheet_by_name(sheetname);
+  /* The menu knows sheets by their untranslated name. Older versions
+   * stored the translated one here, get_sheet_by_name() accepts both. */
+  sheetname = persistence_register_string ("last-sheet-selected", "Flowchart");
+  sheet = get_sheet_by_name (sheetname);
   if (sheet == NULL) {
-    /* Couldn't find it */
-  } else {
-    fill_sheet_wbox(sheet);
-    set_current_sheet (sheetname);
+    sheet = get_sheet_by_name ("Flowchart");
+  }
+  if (sheet != NULL) {
+    fill_sheet_wbox (sheet);
+    set_current_sheet (sheet->name);
   }
   g_clear_pointer (&sheetname, g_free);
 }
