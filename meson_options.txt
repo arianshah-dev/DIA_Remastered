@@ -7,3 +7,6 @@ option('doc',
 option('tests',
        type: 'boolean', value: true,
        description: 'Whether to compile unit tests')
+option('python',
+       type: 'feature', value: 'auto',
+       description: 'Build the Python plug-in (scripting console, Python based exports)')

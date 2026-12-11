@@ -1,4 +1,5 @@
-py3_dep = dependency('python3-embed', version: '>= 3.8')
+py3_dep = dependency('python3-embed', version: '>= 3.8',
+                     required: get_option('python'))
 
 sources = files(
     'pydia-color.c',

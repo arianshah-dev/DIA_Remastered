@@ -1,0 +1,240 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (build and tests)
+    runs-on: ubuntu-24.04
+    env:
+      PKG_CONFIG_PATH: /opt/deps/lib/pkgconfig
+      LD_LIBRARY_PATH: /opt/deps/lib
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build gcc g++ gettext pkg-config \
+            libglib2.0-dev libgtk-3-dev libgraphene-1.0-dev libcairo2-dev \
+            libpango1.0-dev libgdk-pixbuf-2.0-dev libpoppler-dev \
+            libpoppler-cpp-dev libxslt1-dev python3-dev python3-gi \
+            appstream desktop-file-utils libxml2-utils xvfb xauth
+
+      # Dia needs libxml2 >= 2.14, Ubuntu 24.04 has 2.9
+      - name: Build libxml2
+        run: |
+          git clone --quiet --depth 1 --branch v2.15.4 \
+            https://github.com/GNOME/libxml2.git "$RUNNER_TEMP/libxml2"
+          meson setup "$RUNNER_TEMP/libxml2/_build" "$RUNNER_TEMP/libxml2" \
+            --prefix=/opt/deps --libdir=lib --buildtype=release \
+            -Dpython=disabled -Ddocs=disabled
+          ninja -C "$RUNNER_TEMP/libxml2/_build"
+          sudo ninja -C "$RUNNER_TEMP/libxml2/_build" install
+
+      - name: Configure
+        run: meson setup _build -Ddoc=disabled --wrap-mode=nodownload
+
+      - name: Build
+        run: ninja -C _build
+
+      - name: Test
+        run: xvfb-run -a meson test -C _build --print-errorlogs
+
+      - name: Export samples to every format
+        run: |
+          mkdir -p "$RUNNER_TEMP/fake"
+          sed -e 's|^windir=.*|windir=/usr|' \
+              -e 's|^  PATH=.*|  meson devenv -C "$GITHUB_WORKSPACE/_build" ./app/dia "$@"|' \
+              -e 's|^  fail "the EMF export.*|  echo "EMF export is Windows only"|' \
+              build-aux/windows/smoke-test.sh > "$RUNNER_TEMP/smoke-test.sh"
+          xvfb-run -a bash "$RUNNER_TEMP/smoke-test.sh" "$RUNNER_TEMP/fake" samples "$RUNNER_TEMP/exports"
+
+  windows:
+    name: Windows x64 (installer and portable)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: >-
+            toolchain:p
+            meson:p
+            ninja:p
+            pkgconf:p
+            glib2:p
+            gtk3:p
+            graphene:p
+            libxml2:p
+            libxslt:p
+            cairo:p
+            pango:p
+            gdk-pixbuf2:p
+            librsvg:p
+            adwaita-icon-theme:p
+            hicolor-icon-theme:p
+            gettext-tools:p
+
+      - name: Optional packages
+        run: pacman -S --noconfirm --needed "${MINGW_PACKAGE_PREFIX}-gtk-update-icon-cache" || true
+
+      - name: Version
+        run: |
+          base=$(sed -n "s/^ *version: '\([0-9.]*\)'.*/\1/p" meson.build | head -1)
+          echo "DIA_VERSION=${base}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "Dia Remastered ${base}-r${GITHUB_RUN_NUMBER}"
+
+      - name: Configure
+        run: |
+          meson setup _build --buildtype=release \
+            --prefix="$(cygpath -m "$PWD/_install")" \
+            -Ddoc=disabled -Dtests=false -Dpython=disabled \
+            --wrap-mode=nodownload
+
+      - name: Build
+        run: ninja -C _build
+
+      - name: Install
+        run: meson install -C _build
+
+      - name: Bundle
+        run: bash build-aux/windows/bundle.sh _install dist/Dia
+
+      - name: Smoke test (command line)
+        run: bash build-aux/windows/smoke-test.sh dist/Dia samples "$(cygpath -u "$RUNNER_TEMP")/exports"
+
+      - name: Smoke test (user interface)
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\dist\Dia\bin;$env:WINDIR\System32;$env:WINDIR"
+          $log = "$env:RUNNER_TEMP\dia-gui.log"
+          $p = Start-Process -FilePath "$PWD\dist\Dia\bin\dia.exe" `
+                 -ArgumentList "`"$PWD\samples\render-test.dia`"" `
+                 -RedirectStandardError $log `
+                 -RedirectStandardOutput "$env:RUNNER_TEMP\dia-gui.out" -PassThru
+          Start-Sleep -Seconds 25
+          $p.Refresh()
+          Write-Host "Window title: '$($p.MainWindowTitle)'"
+
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$env:RUNNER_TEMP\dia-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          Get-Content $log -ErrorAction SilentlyContinue
+          if (-not $alive) {
+            Write-Host "::error title=User interface::Dia exited during startup (code $($p.ExitCode))"
+            exit 1
+          }
+          if (-not $p.MainWindowTitle) {
+            Write-Host "::error title=User interface::Dia shows no window"
+            exit 1
+          }
+          $problems = Select-String -Path $log -Pattern "CRITICAL|ERROR|WARNING" -ErrorAction SilentlyContinue
+          if ($problems) {
+            $text = ($problems | Select-Object -First 15 | ForEach-Object { $_.Line }) -join " | "
+            Write-Host "::warning title=User interface::$text"
+          }
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          & $iscc /Q "/DAppVersion=$env:DIA_VERSION" "/DBundleDir=$PWD\dist\Dia" `
+                  "/DOutputDir=$PWD\dist" build-aux\windows\dia.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist\*.exe
+
+      - name: Test the installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\*.exe | Select-Object -First 1
+          $target = "$env:RUNNER_TEMP\installed"
+          $p = Start-Process -FilePath $setup.FullName -Wait -PassThru `
+                 -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", `
+                               "/CURRENTUSER", "/TASKS=assoc", "/DIR=`"$target`""
+          if ($p.ExitCode -ne 0) { Write-Host "::error::setup exited with $($p.ExitCode)"; exit 1 }
+          $out = & "$target\bin\dia.exe" --version 2>&1
+          Write-Host $out
+          if (-not ($out -match "Dia version")) { Write-Host "::error::installed dia.exe does not start"; exit 1 }
+          $assoc = (Get-ItemProperty "HKCU:\Software\Classes\DiaRemastered.Diagram\shell\open\command")."(default)"
+          Write-Host "Open command: $assoc"
+          $uninst = Get-ChildItem "$target\unins*.exe" | Select-Object -First 1
+          $p = Start-Process -FilePath $uninst.FullName -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
+          if ($p.ExitCode -ne 0) { Write-Host "::error::uninstall exited with $($p.ExitCode)"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dia-Remastered-${{ env.DIA_VERSION }}-setup-x64
+          path: dist/*.exe
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dia-Remastered-${{ env.DIA_VERSION }}-portable-x64
+          path: dist/Dia/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-results
+          path: |
+            ${{ runner.temp }}/dia-windows.png
+            ${{ runner.temp }}/dia-gui.log
+            ${{ runner.temp }}/exports/*.log
+          if-no-files-found: ignore
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Pack the portable version
+        run: |
+          cd artifacts
+          portable=$(ls -d Dia-Remastered-*-portable-x64)
+          mv "$portable" "Dia Remastered"
+          zip -qr9 "$portable.zip" "Dia Remastered"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/Dia-Remastered-*-setup-x64/*.exe
+            artifacts/Dia-Remastered-*-portable-x64.zip
+          generate_release_notes: true

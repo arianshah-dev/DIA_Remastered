@@ -216,6 +216,5 @@ gnome.post_install(
   update_desktop_database: true,
 )
 
-if build_machine.system() == 'windows' and get_option('buildtype') == 'release'
-    meson.add_install_script('build-aux/windows-bundler.sh')
-endif
+# A self-contained Windows folder and installer are made by
+# build-aux/windows/bundle.sh and dia.iss, see .github/workflows/build.yml
