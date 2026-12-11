@@ -39,6 +39,21 @@
  * Calculate the width (in cm) of the gap between grid lines in dynamic
  * grid mode.
  */
+/* The first pixel of a dotted line starting at or before @start that keeps
+ * the dots in step with everything else drawn, see GRID_DOT_PERIOD */
+static int
+dot_aligned (int start, int anchor)
+{
+  int offset = (start - anchor) % GRID_DOT_PERIOD;
+
+  if (offset < 0) {
+    offset += GRID_DOT_PERIOD;
+  }
+
+  return start - offset;
+}
+
+
 static void
 calculate_dynamic_grid (DDisplay *ddisp, double *width_x, double *width_y)
 {
@@ -124,12 +139,12 @@ grid_draw_horizontal_lines(DDisplay *ddisp, DiaRectangle *update, real length)
         dia_renderer_set_linestyle (renderer, DIA_LINE_STYLE_SOLID, 0.0);
       } else {
         dia_renderer_set_linestyle (renderer, DIA_LINE_STYLE_DOTTED,
-                                    ddisplay_untransform_length (ddisp, 31));
+                                    ddisplay_untransform_length (ddisp, GRID_DOT_LENGTH));
       }
       major_count = (major_count + 1) % major_lines;
     }
     dia_interactive_renderer_draw_pixel_line (DIA_INTERACTIVE_RENDERER (renderer),
-                                              x,
+                                              dot_aligned (x, ddisp->dot_anchor_x),
                                               y,
                                               width,
                                               y,
@@ -168,13 +183,13 @@ grid_draw_vertical_lines (DDisplay *ddisp, DiaRectangle *update, real length)
       } else {
         dia_renderer_set_linestyle (renderer,
                                     DIA_LINE_STYLE_DOTTED,
-                                    ddisplay_untransform_length (ddisp, 31));
+                                    ddisplay_untransform_length (ddisp, GRID_DOT_LENGTH));
       }
       major_count = (major_count + 1) % major_lines;
     }
     dia_interactive_renderer_draw_pixel_line (DIA_INTERACTIVE_RENDERER (renderer),
                                               x,
-                                              y,
+                                              dot_aligned (y, ddisp->dot_anchor_y),
                                               x,
                                               height,
                                               &ddisp->diagram->grid.colour);
@@ -356,7 +371,7 @@ pagebreak_draw (DDisplay *ddisp, DiaRectangle *update)
       dia_renderer_set_linestyle (renderer, DIA_LINE_STYLE_SOLID, 0.0);
     } else {
       dia_renderer_set_linestyle (renderer, DIA_LINE_STYLE_DOTTED,
-                                  ddisplay_untransform_length (ddisp, 31));
+                                  ddisplay_untransform_length (ddisp, GRID_DOT_LENGTH));
     }
 
     if (dia->data->paper.fitto) {
@@ -369,7 +384,8 @@ pagebreak_draw (DDisplay *ddisp, DiaRectangle *update)
     while (pos <= update->right) {
       ddisplay_transform_coords (ddisp, pos, 0, &x, &y);
       dia_interactive_renderer_draw_pixel_line (DIA_INTERACTIVE_RENDERER (renderer),
-                                                x, 0, x, height,
+                                                x, dot_aligned (0, ddisp->dot_anchor_y),
+                                                x, height,
                                                 &dia->pagebreak_color);
       pos += pwidth;
     }
@@ -378,7 +394,8 @@ pagebreak_draw (DDisplay *ddisp, DiaRectangle *update)
     while (pos <= update->bottom) {
       ddisplay_transform_coords (ddisp, 0,pos,&x,&y);
       dia_interactive_renderer_draw_pixel_line (DIA_INTERACTIVE_RENDERER (renderer),
-                                                0, y, width, y,
+                                                dot_aligned (0, ddisp->dot_anchor_x), y,
+                                                width, y,
                                                 &dia->pagebreak_color);
       pos += pheight;
     }

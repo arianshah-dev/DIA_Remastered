@@ -138,7 +138,7 @@ static gboolean
 dia_canvas_draw (GtkWidget *widget, cairo_t *ctx)
 {
   DiaCanvas *self = DIA_CANVAS (widget);
-  GSList *l;
+  GSList *areas, *l;
   DiaRectangle *r, totrect;
   GtkAllocation alloc;
   DiaRenderer *renderer;
@@ -149,30 +149,32 @@ dia_canvas_draw (GtkWidget *widget, cairo_t *ctx)
   renderer = self->display->renderer;
 
   /* Only update if update_areas exist */
-  l = self->display->update_areas;
-  if (l != NULL) {
-    totrect = *(DiaRectangle *) l->data;
+  areas = self->display->update_areas;
+  if (areas != NULL) {
+    /* Render a bit more than gets shown, so the (pixel) clip is never cut
+     * by the edge of the area rendered, which would leave a seam. */
+    double border = MAX (0.1, ddisplay_untransform_length (self->display, 2));
 
-    dia_interactive_renderer_clip_region_clear (DIA_INTERACTIVE_RENDERER (renderer));
-
-    while ( l!= NULL) {
-      r = (DiaRectangle *) l->data;
-
-      rectangle_union (&totrect, r);
-      dia_interactive_renderer_clip_region_add_rect (DIA_INTERACTIVE_RENDERER (renderer), r);
-
-      l = g_slist_next (l);
-    }
-    /* Free update_areas list: */
-    g_slist_free_full (self->display->update_areas, g_free);
+    /* the list now belongs to us, rendering may add to the display's again */
     self->display->update_areas = NULL;
 
-    totrect.left -= 0.1;
-    totrect.right += 0.1;
-    totrect.top -= 0.1;
-    totrect.bottom += 0.1;
+    /* each area on it's own, only the objects in it get rendered */
+    for (l = areas; l != NULL; l = g_slist_next (l)) {
+      r = (DiaRectangle *) l->data;
 
-    ddisplay_render_pixmap (self->display, &totrect);
+      dia_interactive_renderer_clip_region_clear (DIA_INTERACTIVE_RENDERER (renderer));
+      dia_interactive_renderer_clip_region_add_rect (DIA_INTERACTIVE_RENDERER (renderer), r);
+
+      totrect = *r;
+      totrect.left -= border;
+      totrect.right += border;
+      totrect.top -= border;
+      totrect.bottom += border;
+
+      ddisplay_render_pixmap (self->display, &totrect);
+    }
+
+    g_slist_free_full (g_steal_pointer (&areas), g_free);
   }
 
   gtk_widget_get_allocation (widget, &alloc);

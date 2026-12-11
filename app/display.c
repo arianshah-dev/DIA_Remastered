@@ -50,6 +50,7 @@
 #include "exit_dialog.h"
 
 #include "display.h"
+#include "grid.h"
 
 
 static GdkCursor *current_cursor = NULL;
@@ -399,6 +400,9 @@ ddisplay_add_update_pixels (DDisplay *ddisp,
 }
 
 
+/* More separate update areas aren't worth it */
+#define DDISPLAY_MAX_UPDATE_AREAS 8
+
 /** Free update_areas list */
 static void
 ddisplay_free_update_areas (DDisplay *ddisp)
@@ -466,17 +470,44 @@ ddisplay_add_update (DDisplay *ddisp, const DiaRectangle *rect)
   if (!rectangle_intersects(rect, &ddisp->visible))
     return;
 
-  /* Temporarily just do a union of all rectangles: */
-  if (ddisp->update_areas==NULL) {
-    r = g_new(DiaRectangle, 1);
-    *r = *rect;
-    rectangle_intersection(r, &ddisp->visible);
-    ddisp->update_areas = g_slist_prepend(ddisp->update_areas, r);
-  } else {
-    r = (DiaRectangle *) ddisp->update_areas->data;
-    rectangle_union(r, rect);
-    rectangle_intersection(r, &ddisp->visible);
+  r = g_new (DiaRectangle, 1);
+  *r = *rect;
+  rectangle_intersection (r, &ddisp->visible);
+
+  /* Keep separate areas apart, e.g. the two stripes uncovered by
+   * scrolling diagonally, so only what is needed gets rendered. Areas that
+   * overlap are merged and when there are too many all become one. */
+  for (;;) {
+    GSList *l;
+    gboolean merged = FALSE;
+
+    for (l = ddisp->update_areas; l != NULL; l = g_slist_next (l)) {
+      DiaRectangle *other = l->data;
+
+      if (rectangle_intersects (r, other)) {
+        rectangle_union (r, other);
+        ddisp->update_areas = g_slist_delete_link (ddisp->update_areas, l);
+        g_free (other);
+        merged = TRUE;
+        break;
+      }
+    }
+
+    if (!merged) {
+      break;
+    }
   }
+
+  if (g_slist_length (ddisp->update_areas) >= DDISPLAY_MAX_UPDATE_AREAS) {
+    GSList *l;
+
+    for (l = ddisp->update_areas; l != NULL; l = g_slist_next (l)) {
+      rectangle_union (r, (DiaRectangle *) l->data);
+    }
+    ddisplay_free_update_areas (ddisp);
+  }
+
+  ddisp->update_areas = g_slist_prepend (ddisp->update_areas, r);
 
   gtk_widget_queue_draw (ddisp->canvas);
 }
@@ -925,13 +956,110 @@ ddisplay_scroll (DDisplay *ddisp, Point *delta)
 
   if ( (new_origo.x != ddisp->origo.x) ||
        (new_origo.y != ddisp->origo.y) ) {
-    ddisplay_set_origo (ddisp, new_origo.x, new_origo.y);
-    ddisplay_update_scrollbars (ddisp);
-    ddisplay_add_update_all (ddisp);
+    ddisplay_scroll_to (ddisp, new_origo.x, new_origo.y);
     return TRUE;
   }
 
   return FALSE;
+}
+
+
+/* Render only the stripe(s) uncovered by moving the view by whole pixels */
+static gboolean
+ddisplay_scroll_reuse (DDisplay *ddisp, int dx, int dy)
+{
+  DiaInteractiveRenderer *renderer = DIA_INTERACTIVE_RENDERER (ddisp->renderer);
+  int width = dia_interactive_renderer_get_width_pixels (renderer);
+  int height = dia_interactive_renderer_get_height_pixels (renderer);
+  DiaRectangle stripe;
+  /* a pixel more, so nothing is missed by rounding */
+  double border = ddisplay_untransform_length (ddisp, 1);
+
+  if (ABS (dx) >= width || ABS (dy) >= height) {
+    return FALSE;
+  }
+
+  if (!dia_interactive_renderer_scroll (renderer, dx, dy)) {
+    return FALSE;
+  }
+
+  /* the dots of the grid move with what is drawn already */
+  ddisp->dot_anchor_x = ((ddisp->dot_anchor_x - dx) % GRID_DOT_PERIOD + GRID_DOT_PERIOD) % GRID_DOT_PERIOD;
+  ddisp->dot_anchor_y = ((ddisp->dot_anchor_y - dy) % GRID_DOT_PERIOD + GRID_DOT_PERIOD) % GRID_DOT_PERIOD;
+
+  if (dx != 0) {
+    stripe = ddisp->visible;
+    if (dx > 0) {
+      stripe.left = stripe.right - ddisplay_untransform_length (ddisp, dx) - border;
+    } else {
+      stripe.right = stripe.left + ddisplay_untransform_length (ddisp, -dx) + border;
+    }
+    ddisplay_add_update (ddisp, &stripe);
+  }
+
+  if (dy != 0) {
+    stripe = ddisp->visible;
+    if (dy > 0) {
+      stripe.top = stripe.bottom - ddisplay_untransform_length (ddisp, dy) - border;
+    } else {
+      stripe.bottom = stripe.top + ddisplay_untransform_length (ddisp, -dy) + border;
+    }
+    ddisplay_add_update (ddisp, &stripe);
+  }
+
+  return TRUE;
+}
+
+
+/**
+ * ddisplay_scroll_to:
+ * @ddisp: the #DDisplay
+ * @x: the new left of the visible area (diagram coords)
+ * @y: the new top of the visible area (diagram coords)
+ *
+ * Move the view without changing the zoom. The view moves by whole pixels
+ * (the rest is remembered for the next move), so what is already drawn
+ * can be reused and only the part coming into view needs to be rendered.
+ * That keeps scrolling smooth, even with big diagrams.
+ *
+ * Since: 0.98
+ */
+void
+ddisplay_scroll_to (DDisplay *ddisp, double x, double y)
+{
+  double zoom = ddisp->zoom_factor;
+  double px, py;
+  int dx, dy;
+
+  g_return_if_fail (ddisp->renderer != NULL);
+
+  if (ddisp->scroll_rest_zoom != zoom) {
+    ddisp->scroll_rest_x = ddisp->scroll_rest_y = 0.0;
+    ddisp->scroll_rest_zoom = zoom;
+  }
+
+  px = (x - ddisp->origo.x) * zoom + ddisp->scroll_rest_x;
+  py = (y - ddisp->origo.y) * zoom + ddisp->scroll_rest_y;
+  dx = (int) floor (px + 0.5);
+  dy = (int) floor (py + 0.5);
+  ddisp->scroll_rest_x = px - dx;
+  ddisp->scroll_rest_y = py - dy;
+
+  if (dx == 0 && dy == 0) {
+    return;
+  }
+
+  ddisplay_set_origo (ddisp,
+                      ddisp->origo.x + dx / zoom,
+                      ddisp->origo.y + dy / zoom);
+  /* doesn't do anything else, the scrollbars are at the origo already */
+  ddisplay_update_scrollbars (ddisp);
+
+  if (!ddisplay_scroll_reuse (ddisp, dx, dy)) {
+    ddisplay_add_update_all (ddisp);
+  }
+
+  gtk_widget_queue_draw (ddisp->canvas);
 }
 
 

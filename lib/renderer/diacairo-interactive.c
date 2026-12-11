@@ -42,6 +42,7 @@ struct _DiaCairoInteractiveRenderer {
   real *zoom_factor;
 
   cairo_surface_t *surface;       /* The surface shown in this display  */
+  cairo_surface_t *back_surface;  /* Spare one of the same size, for scrolling */
   guint32 width;                  /* The width of the surface in pixels */
   guint32 height;                 /* The height of the surface in pixels */
   cairo_region_t *clip_region;
@@ -86,6 +87,7 @@ dia_cairo_interactive_renderer_finalize (GObject *object)
 
   g_clear_pointer (&base_renderer->cr, cairo_destroy);
   g_clear_pointer (&renderer->surface, cairo_surface_destroy);
+  g_clear_pointer (&renderer->back_surface, cairo_surface_destroy);
 
   G_OBJECT_CLASS (dia_cairo_interactive_renderer_parent_class)->finalize (object);
 }
@@ -505,6 +507,52 @@ dia_cairo_interactive_renderer_paint (DiaInteractiveRenderer *object,
   cairo_restore (ctx);
 }
 
+/*
+ * Scrolling only moves the pixels that are already there, so a view
+ * showing a big diagram stays smooth. The spare surface is reused to avoid
+ * an allocation (and painting a surface onto itself) for every step.
+ */
+static gboolean
+dia_cairo_interactive_renderer_scroll (DiaInteractiveRenderer *object,
+                                       int                     dx,
+                                       int                     dy)
+{
+  DiaCairoInteractiveRenderer *renderer = DIA_CAIRO_INTERACTIVE_RENDERER (object);
+  cairo_surface_t *tmp;
+  cairo_t *cr;
+
+  if (renderer->surface == NULL ||
+      ABS (dx) >= (int) renderer->width ||
+      ABS (dy) >= (int) renderer->height) {
+    return FALSE;
+  }
+
+  if (renderer->back_surface == NULL) {
+    renderer->back_surface = cairo_surface_create_similar (renderer->surface,
+                                                           CAIRO_CONTENT_COLOR,
+                                                           renderer->width,
+                                                           renderer->height);
+  }
+
+  if (cairo_surface_status (renderer->back_surface) != CAIRO_STATUS_SUCCESS) {
+    g_clear_pointer (&renderer->back_surface, cairo_surface_destroy);
+    return FALSE;
+  }
+
+  cr = cairo_create (renderer->back_surface);
+  cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
+  cairo_set_source_surface (cr, renderer->surface, -dx, -dy);
+  cairo_paint (cr);
+  cairo_destroy (cr);
+
+  tmp = renderer->surface;
+  renderer->surface = renderer->back_surface;
+  renderer->back_surface = tmp;
+
+  return TRUE;
+}
+
+
 static void
 dia_cairo_interactive_renderer_set_size (DiaInteractiveRenderer *object,
                                          gpointer                window,
@@ -517,6 +565,7 @@ dia_cairo_interactive_renderer_set_size (DiaInteractiveRenderer *object,
   renderer->width = width;
   renderer->height = height;
   g_clear_pointer (&renderer->surface, cairo_surface_destroy);
+  g_clear_pointer (&renderer->back_surface, cairo_surface_destroy);
   renderer->surface = gdk_window_create_similar_surface (GDK_WINDOW (window),
                                                          CAIRO_CONTENT_COLOR,
                                                          width, height);
@@ -586,6 +635,7 @@ dia_cairo_interactive_renderer_iface_init (DiaInteractiveRendererInterface* ifac
   iface->set_size                = dia_cairo_interactive_renderer_set_size;
   iface->draw_object_highlighted = dia_cairo_interactive_renderer_draw_object_highlighted;
   iface->set_selection           = dia_cairo_interactive_renderer_set_selection;
+  iface->scroll                  = dia_cairo_interactive_renderer_scroll;
 }
 
 

@@ -907,6 +907,7 @@ EXPORTS
  dia_interactive_renderer_paint
  dia_object_type_get_icon
  dia_interactive_renderer_set_selection
+ dia_interactive_renderer_scroll
  cairo_export_data
  cairo_print_callback
  dia_cairo_renderer_get_type

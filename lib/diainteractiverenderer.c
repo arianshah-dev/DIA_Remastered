@@ -352,3 +352,34 @@ dia_interactive_renderer_set_selection (DiaInteractiveRenderer *self,
 
   irenderer->set_selection (self, has_selection, x, y, width, height);
 }
+
+
+/**
+ * dia_interactive_renderer_scroll:
+ * @self: the #DiaInteractiveRenderer
+ * @dx: horizontal movement of the view in pixels
+ * @dy: vertical movement of the view in pixels
+ *
+ * Move what is already rendered for a view that moved by @dx, @dy, i.e.
+ * the content moves by -@dx, -@dy. The parts that come into view are
+ * undefined and need to be rendered again.
+ *
+ * Returns: %FALSE if the renderer can't do that, everything needs to be
+ *          rendered again then
+ */
+gboolean
+dia_interactive_renderer_scroll (DiaInteractiveRenderer *self,
+                                 int                     dx,
+                                 int                     dy)
+{
+  DiaInteractiveRendererInterface *irenderer =
+    DIA_INTERACTIVE_RENDERER_GET_IFACE (self);
+
+  g_return_val_if_fail (irenderer != NULL, FALSE);
+
+  if (irenderer->scroll == NULL) {
+    return FALSE;
+  }
+
+  return irenderer->scroll (self, dx, dy);
+}

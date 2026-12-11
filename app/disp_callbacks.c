@@ -1244,9 +1244,14 @@ int
 ddisplay_hsb_update (GtkAdjustment *adjustment,
                      DDisplay      *ddisp)
 {
-  ddisplay_set_origo (ddisp, gtk_adjustment_get_value (adjustment), ddisp->origo.y);
-  ddisplay_add_update_all (ddisp);
-  ddisplay_flush (ddisp);
+  double value = gtk_adjustment_get_value (adjustment);
+
+  /* not when we just moved the scrollbar to where the view is */
+  if (value != ddisp->origo.x) {
+    ddisplay_scroll_to (ddisp, value, ddisp->origo.y);
+    ddisplay_flush (ddisp);
+  }
+
   return FALSE;
 }
 
@@ -1255,9 +1260,14 @@ int
 ddisplay_vsb_update (GtkAdjustment *adjustment,
                      DDisplay      *ddisp)
 {
-  ddisplay_set_origo (ddisp, ddisp->origo.x, gtk_adjustment_get_value (adjustment));
-  ddisplay_add_update_all (ddisp);
-  ddisplay_flush (ddisp);
+  double value = gtk_adjustment_get_value (adjustment);
+
+  /* not when we just moved the scrollbar to where the view is */
+  if (value != ddisp->origo.y) {
+    ddisplay_scroll_to (ddisp, ddisp->origo.x, value);
+    ddisplay_flush (ddisp);
+  }
+
   return FALSE;
 }
 

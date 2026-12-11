@@ -96,6 +96,9 @@ struct _DiaInteractiveRendererInterface
                                    double                  y,
                                    double                  width,
                                    double                  height);
+  gboolean (*scroll)              (DiaInteractiveRenderer *self,
+                                   int                     dx,
+                                   int                     dy);
 };
 
 
@@ -139,6 +142,9 @@ void dia_interactive_renderer_set_selection           (DiaInteractiveRenderer *s
                                                        double                  y,
                                                        double                  width,
                                                        double                  height);
+gboolean dia_interactive_renderer_scroll           (DiaInteractiveRenderer *self,
+                                                       int                     dx,
+                                                       int                     dy);
 
 
 G_END_DECLS

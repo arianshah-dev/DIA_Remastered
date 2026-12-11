@@ -30,6 +30,13 @@ struct _Grid {
 
 #include "display.h"
 
+/* Dotted lines of the grid and the page breaks are drawn with a dash
+ * length of GRID_DOT_LENGTH pixels, i.e. a pattern repeating every
+ * GRID_DOT_PERIOD pixels. The pattern is anchored at the display's
+ * dot_anchor_x/y, so everything drawn of a line fits together. */
+#define GRID_DOT_LENGTH 30
+#define GRID_DOT_PERIOD 6
+
 void grid_draw(DDisplay *ddisp, DiaRectangle *update);
 void pagebreak_draw(DDisplay *ddisp, DiaRectangle *update);
 void guidelines_draw(DDisplay *ddisp, DiaRectangle *update);

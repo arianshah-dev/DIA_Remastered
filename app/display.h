@@ -122,6 +122,17 @@ struct _DDisplay {
 
   /* zoom_factor when the current touchpad pinch gesture started */
   double pinch_start_zoom;
+
+  /* Scrolling moves the view by whole pixels, the rest is kept here (in
+   * pixels at scroll_rest_zoom) so slow touchpad movements add up */
+  double scroll_rest_x;
+  double scroll_rest_y;
+  double scroll_rest_zoom;
+
+  /* Where the pattern of dotted grid lines is anchored (pixels), moves
+   * along with the content when scrolling reuses what is drawn */
+  int dot_anchor_x;
+  int dot_anchor_y;
 };
 
 extern GdkCursor *default_cursor;
@@ -197,6 +208,9 @@ void display_rulers_hide (DDisplay *ddisp);
 void ddisplay_update_rulers (DDisplay *ddisp, const DiaRectangle *extents, const DiaRectangle *visible);
 
 gboolean ddisplay_scroll(DDisplay *ddisp, Point *delta);
+void     ddisplay_scroll_to               (DDisplay *ddisp,
+                                           double    x,
+                                           double    y);
 gboolean ddisplay_scroll_pixels           (DDisplay *ddisp,
                                            double    dx,
                                            double    dy);
