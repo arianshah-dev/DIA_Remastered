@@ -70,6 +70,12 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
+      # Check out the files as they are (LF): the runner's Git converts to
+      # CRLF, MSYS2's Git then sees every file as changed ("0.98.0 (abc+)")
+      - name: Keep line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -102,6 +108,7 @@ jobs:
 
       - name: Version
         run: |
+          git status --short | head -20
           base=$(sed -n "s/^ *version: '\([0-9.]*\)'.*/\1/p" meson.build | head -1)
           echo "DIA_VERSION=${base}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           echo "Dia Remastered ${base}-r${GITHUB_RUN_NUMBER}"
