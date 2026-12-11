@@ -888,6 +888,8 @@ EXPORTS
  libdia_init
  dia_log_message
 
+ dia_marshal_VOID__BOXED_BOXED
+ dia_marshal_VOID__BOXED_BOXEDv
  dia_marshal_VOID__OBJECT_UINT_POINTER
 
  dia_matrix_is_identity
