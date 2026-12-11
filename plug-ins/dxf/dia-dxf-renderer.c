@@ -345,7 +345,10 @@ dia_dxf_renderer_draw_polygon (DiaRenderer *self,
   char buf[G_ASCII_DTOSTR_BUF_SIZE];
   char buf2[G_ASCII_DTOSTR_BUF_SIZE];
 
-  g_return_if_fail (color != NULL);
+  if (color == NULL) {
+    /* neither filled nor stroked: nothing to draw */
+    return;
+  }
 
   if (num_points == 3) {
     idx = idx3;

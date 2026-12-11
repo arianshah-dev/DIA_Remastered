@@ -367,7 +367,10 @@ draw_polygon(DiaRenderer *object,
     Color *color = fill ? fill : stroke;
     DIAG_NOTE(g_message("draw_polygon n:%d %f,%f ...",
               num_points, points->x, points->y));
-    g_return_if_fail (color != NULL);
+    if (color == NULL) {
+      /* neither filled nor stroked: nothing to draw */
+      return;
+    }
     draw_polyline(object,points,num_points, color);
     /* last to first */
     draw_line(object, &points[num_points-1], &points[0], color);
@@ -381,7 +384,10 @@ draw_rect(DiaRenderer *object,
     Color *colour = fill ? fill : stroke;
     HpglRenderer *renderer = HPGL_RENDERER (object);
 
-    g_return_if_fail (colour != NULL);
+    if (colour == NULL) {
+      /* neither filled nor stroked: nothing to draw */
+      return;
+    }
 
     DIAG_NOTE(g_message("draw_rect %f,%f -> %f,%f",
               ul_corner->x, ul_corner->y, lr_corner->x, lr_corner->y));
@@ -437,15 +443,35 @@ fill_arc(DiaRenderer *object,
 
     DIAG_NOTE(g_message("fill_arc %fx%f <%f,<%f",
               width, height, angle1, angle2));
-    g_assert (width == height);
 
+    if (fabs (width - height) > 1e-6 * MAX (fabs (width), fabs (height))) {
+      /* HPGL's wedge is circular only (this used to abort the whole
+       * program), approximate an elliptic one with a polygon */
+      int n = MAX (4, (int) ceil (fabs (angle2 - angle1) / 10.0));
+      Point *pts = g_new (Point, n + 2);
+      int i;
+
+      pts[0] = *center;
+      for (i = 0; i <= n; i++) {
+        real a = (M_PI / 180.0) * (angle1 + (angle2 - angle1) * i / n);
+
+        /* Dia's y axis points down, angles go counter-clockwise */
+        pts[i + 1].x = center->x + (width / 2.0) * cos (a);
+        pts[i + 1].y = center->y - (height / 2.0) * sin (a);
+      }
+      draw_polygon (object, pts, n + 2, colour, NULL);
+      g_free (pts);
+      return;
+    }
+
+    hpgl_select_pen (renderer, colour, 0.0);
     /* move to center */
     fprintf (renderer->file, "PU%d,%d;PD;",
              hpgl_scale(renderer, center->x),
              hpgl_scale(renderer, -center->y));
-    /* Edge Wedge */
+    /* Edge Wedge, it takes the radius */
     fprintf (renderer->file, "EW%d,%d,%d;",
-             hpgl_scale(renderer, width),
+             hpgl_scale(renderer, width / 2.0),
              (int)angle1, (int)(angle2-angle1));
 }
 

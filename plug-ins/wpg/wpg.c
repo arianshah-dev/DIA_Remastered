@@ -450,7 +450,6 @@ wpg_renderer_set_font (DiaRenderer *self, DiaFont *font, double height)
   DIAG_NOTE(g_message("set_font %f %s", height, font->name));
   renderer->TextStyle.Height = SC (height);
 
-  g_print ("f: %p h: %f\n", font, height);
 
   g_set_object (&renderer->font, font);
 
@@ -587,7 +586,10 @@ draw_rect(DiaRenderer *self,
   DIAG_NOTE(g_message("draw_rect %f,%f -> %f,%f",
             ul_corner->x, ul_corner->y, lr_corner->x, lr_corner->y));
 
-  g_return_if_fail (fill || stroke);
+  if (!fill && !stroke) {
+    /* neither filled nor stroked: nothing to draw */
+    return;
+  }
 
   if (!stroke)
     renderer->LineAttr.Type = WPG_LA_NONE;

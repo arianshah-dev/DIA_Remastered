@@ -399,12 +399,28 @@ set_font(DiaRenderer *self, DiaFont *font, real height)
 {
     MetapostRenderer *renderer = METAPOST_RENDERER (self);
     int i = -1;
+    char *dia_font_name;
+    DiaFontStyle dia_font_style;
+    const real dia_font_height = height;
+
+    /* Remember both, dia_renderer_set_font() sets the font and then the
+     * height, which comes here with the font stored before. Not storing it
+     * crashed the export of every diagram with text. */
+    g_set_object (&renderer->font, font);
+    renderer->font_height = height;
+
+    if (font == NULL) {
+        renderer->mp_font = DEFAULT_MP_FONT;
+        renderer->mp_weight = DEFAULT_MP_WEIGHT;
+        renderer->mp_slant = DEFAULT_MP_SLANT;
+        renderer->mp_font_height = DEFAULT_SIZE_MULT * dia_font_height;
+        return;
+    }
 
     /* Determine what font Dia is using, so we can convert to the closest
      * matching MetaPost font. */
-    char *dia_font_name = (char*)dia_font_get_family(font);
-    const DiaFontStyle dia_font_style = dia_font_get_style(font);
-    const real dia_font_height = height;
+    dia_font_name = (char*)dia_font_get_family(font);
+    dia_font_style = dia_font_get_style(font);
 
     /* Catch default Dia fonts. */
     if (DIA_FONT_STYLE_GET_FAMILY(dia_font_style) == DIA_FONT_SANS) {

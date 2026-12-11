@@ -135,7 +135,8 @@ write_real(FILE *fp, double x)
             wholepart--;
             fraction = (guint16)(65536 - fraction);
         }
-        n = (guint32)(wholepart << 16) | fraction;
+        /* shift as unsigned, shifting a negative value is undefined */
+        n = ((guint32) wholepart << 16) | fraction;
     }
     else
         n = (guint32) (x * (1 << 16));

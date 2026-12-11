@@ -392,13 +392,16 @@ custom_setup_properties (ShapeInfo *info, xmlNodePtr node)
   for (i = n_props-1; i < n_props-1+info->n_ext_attr; i++)
     if ((info->props[i].ops) && (info->props[i].ops->get_data_size))
     { /* if prop valid & supported */
+      /* keep every value aligned, e.g. a real following a boolean */
+      const int align = MAX (G_ALIGNOF (double), G_ALIGNOF (gpointer));
       int size;
       info->prop_offsets[i].name = info->props[i].name;
       info->prop_offsets[i].type = info->props[i].type;
+      offs = (offs + align - 1) / align * align;
       info->prop_offsets[i].offset = offs;
       size = info->props[i].ops->get_data_size ();
-      info->ext_attr_size += size;
       offs += size;
+      info->ext_attr_size = offs - sizeof (Custom);
     }
     else
     {
