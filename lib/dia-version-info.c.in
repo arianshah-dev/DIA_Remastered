@@ -75,8 +75,14 @@ dia_check_version (guint major, guint minor, guint micro)
  *
  * Returns: (transfer none): A human-readable string about the Dia version.
  */
+#define DIA_STRINGIFY_(x) #x
+#define DIA_STRINGIFY(x) DIA_STRINGIFY_(x)
+
 const char *
 dia_version_string (void)
 {
-    return "@VCS_TAG@";
+    /* e.g. "0.98.0 Remastered (82ced98f)"; the revision comes from git */
+    return DIA_STRINGIFY (DIA_VERSION_MAJOR) "."
+           DIA_STRINGIFY (DIA_VERSION_MINOR) "."
+           DIA_STRINGIFY (DIA_VERSION_MICRO) " Remastered (@VCS_TAG@)";
 }

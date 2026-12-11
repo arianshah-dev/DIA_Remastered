@@ -253,8 +253,8 @@ zoom_activate_callback (GtkWidget *item, gpointer user_data)
       zoom_amount = 1e4;
     }
 
-    // Translators: Current zoom level
-    zoomamount = g_strdup_printf (_("%f%%"), zoom_amount);
+    /* same format as update_zoom_status(), not "150.000000%" */
+    zoomamount = g_strdup_printf ("%g%%", zoom_amount);
     gtk_entry_set_text (GTK_ENTRY (g_object_get_data (G_OBJECT (ddisp->zoom_status), "user_data")), zoomamount);
     g_clear_pointer (&zoomamount, g_free);
     magnify = (zoom_amount*DDISPLAY_NORMAL_ZOOM/100.0)/ddisp->zoom_factor;
@@ -909,16 +909,13 @@ create_integrated_ui (void)
   GtkWidget *notebook;
   GtkWidget *statusbar;
   GtkAccelGroup *accel_group;
-  gchar *version;
 
   GtkWidget *layer_view;
 
   window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
   g_object_ref (window);
 
-  version = g_strdup_printf ("Dia v%s", dia_version_string ());
-  gtk_window_set_title (GTK_WINDOW (window), version);
-  g_clear_pointer (&version, g_free);
+  gtk_window_set_title (GTK_WINDOW (window), g_get_application_name ());
 
   /* hint to window manager on X so the wm can put the window in the same
      as it was when the application shut down                             */

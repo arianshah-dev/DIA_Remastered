@@ -728,7 +728,8 @@ app_init (int argc, char **argv)
   g_clear_pointer (&context, g_option_context_free);
 
   if (argv && dia_is_interactive) {
-    g_set_application_name (_("Dia Diagram Editor"));
+    /* the name of the remastered edition, it is not translated */
+    g_set_application_name ("Dia Remastered");
     gtk_init (&argc, &argv);
 
     /* TODO: GTK: (Defunct with GtkApplication) */
@@ -916,7 +917,7 @@ app_exit (void)
 
   if (app_exit_once) {
     g_error (_("This shouldn't happen.  Please file a bug report at "
-               "https://gitlab.gnome.org/GNOME/dia "
+               "https://github.com/arianshah-dev/DIA_Remastered/issues "
                "describing how you caused this message to appear."));
     return FALSE;
   }

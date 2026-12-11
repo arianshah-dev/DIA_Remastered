@@ -128,10 +128,24 @@ diaapp_dep_for_docs = declare_dependency (link_with: diaapp_lib.get_shared_lib()
 
 diaapp_sources = ['main.c', resources]
 
-# Append Windows resource file to sources
-if build_machine.system() == 'windows'
+# Append Windows resource file (icons, version information) to sources
+if host_machine.system() == 'windows'
     windows = import('windows')
-    diaapp_sources += windows.compile_resources('dia.rc')
+    dia_rc = configure_file(
+        input: 'dia.rc.in',
+        output: 'dia.rc',
+        configuration: {
+            'VERSION': meson.project_version(),
+            'VERSION_MAJOR': meson.project_version().split('.')[0],
+            'VERSION_MINOR': meson.project_version().split('.')[1],
+            'VERSION_MICRO': meson.project_version().split('.')[2],
+        },
+    )
+    # the icons are next to dia.rc.in in the source folder
+    diaapp_sources += windows.compile_resources(
+        dia_rc,
+        include_directories: include_directories('.'),
+    )
 endif
 
 diaapp = executable('dia',

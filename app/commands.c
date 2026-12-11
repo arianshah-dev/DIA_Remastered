@@ -1140,12 +1140,13 @@ help_about_callback (GtkAction *action)
 
   gtk_show_about_dialog (NULL,
                          "logo", logo,
-                         "program-name", _("Dia Diagram Editor"),
+                         "program-name", g_get_application_name (),
                          "version", dia_version_string (),
                          "comments", _("A program for drawing structured diagrams."),
                          "copyright", "© 1998-2011 The Free Software Foundation and the authors\n"
                                       "© 2018-2026 Zander Brown et al",
-                         "website", "https://wiki.gnome.org/Apps/Dia/",
+                         "website", "https://github.com/arianshah-dev/DIA_Remastered",
+                         "website-label", _("Dia Remastered on GitHub"),
                          "authors", authors,
                          "documenters", documentors,
                          "translator-credits", strcmp (translators, "translator_credits-PLEASE_ADD_YOURSELF_HERE")

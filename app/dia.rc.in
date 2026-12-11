@@ -1,0 +1,36 @@
+#include <winver.h>
+
+dia	ICON	"dia.ico"
+dia2	ICON	"dia2.ico"
+dia-app	ICON	"dia-app.ico"
+dia-diagram	ICON	"dia-diagram.ico"
+
+/* Shown by the Explorer (Properties, Details) and the Task Manager */
+VS_VERSION_INFO VERSIONINFO
+  FILEVERSION     @VERSION_MAJOR@,@VERSION_MINOR@,@VERSION_MICRO@,0
+  PRODUCTVERSION  @VERSION_MAJOR@,@VERSION_MINOR@,@VERSION_MICRO@,0
+  FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+  FILEFLAGS       0
+  FILEOS          VOS_NT_WINDOWS32
+  FILETYPE        VFT_APP
+  FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "Dia Remastered"
+      VALUE "FileDescription",  "Dia Remastered"
+      VALUE "FileVersion",      "@VERSION@"
+      VALUE "InternalName",     "dia"
+      VALUE "LegalCopyright",   "GNU General Public License, version 2 or later"
+      VALUE "OriginalFilename", "dia.exe"
+      VALUE "ProductName",      "Dia Remastered"
+      VALUE "ProductVersion",   "@VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

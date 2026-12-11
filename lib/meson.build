@@ -11,6 +11,7 @@ dia_version_info_h = configure_file(
 dia_version_info_c = vcs_tag(
     input: 'dia-version-info.c.in',
     output: 'dia-version-info.c',
+    fallback: 'release',
 )
 
 stdprop_sources = [
