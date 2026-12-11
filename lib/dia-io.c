@@ -298,11 +298,18 @@ write_context_write (gpointer user_data, const char *chunk, int size)
 {
   WriteContext *write_ctx = user_data;
   GError *error = NULL;
-  ssize_t written = g_output_stream_write (write_ctx->stream,
-                                           chunk,
-                                           size,
-                                           write_ctx->cancellable,
-                                           &error);
+  ssize_t written;
+
+  /* the file could not be opened, this is the final flush */
+  if (write_ctx->stream == NULL) {
+    return -1;
+  }
+
+  written = g_output_stream_write (write_ctx->stream,
+                                   chunk,
+                                   size,
+                                   write_ctx->cancellable,
+                                   &error);
 
   g_debug ("%s: write %i (%" G_GSSIZE_FORMAT ")", write_ctx->uri, size, written);
 
@@ -325,6 +332,10 @@ write_context_close (gpointer user_data)
 {
   WriteContext *write_ctx = user_data;
   GError *error = NULL;
+
+  if (write_ctx->stream == NULL) {
+    return 0;
+  }
 
   g_output_stream_close (write_ctx->stream, write_ctx->cancellable, &error);
 

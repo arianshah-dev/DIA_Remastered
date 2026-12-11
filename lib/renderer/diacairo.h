@@ -20,6 +20,13 @@
  */
 
 #include <cairo.h>
+
+/* Windows metafiles (EMF/WMF export, copying diagrams to the clipboard
+ * for Office). Here rather than in diacairo.c so that the plug-in, which
+ * registers these filters, sees it too. */
+#if defined CAIRO_HAS_WIN32_SURFACE && CAIRO_VERSION > 10510
+#define DIA_CAIRO_CAN_EMF 1
+#endif
 #include "diarenderer.h"
 #include "diainteractiverenderer.h"
 

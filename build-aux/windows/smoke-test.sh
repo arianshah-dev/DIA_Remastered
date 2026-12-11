@@ -71,6 +71,20 @@ for format in "${formats[@]}"; do
   echo "$format: $made files"
 done
 
+# File names outside of ASCII and of the Windows code page: cairo takes
+# UTF-8 file names on Windows, older Dia passed the code page there
+special="$out/Netzwerkplan Grün"
+mkdir -p "$special"
+cp "$samples/render-test.dia" "$special/Büro Łódź.dia"
+for format in cairo-png cairo-pdf cairo-svg; do
+  ext=${format#cairo-}
+  dia -t "$format" -e "$special/Büro Łódź.$ext" "$special/Büro Łódź.dia" \
+    >"$out/non-ascii-$format.log" 2>&1
+  if [ ! -s "$special/Büro Łódź.$ext" ]; then
+    fail "export to $format with a non-ASCII file name failed: $(tr '\n' ' ' <"$out/non-ascii-$format.log" | head -c 800)"
+  fi
+done
+
 # A bitmap export with an explicit size (the old "PNG export size")
 dia -t cairo-png -s 1600x -e "$out/sized.png" "$samples/render-test.dia" \
   >"$out/sized.log" 2>&1 || fail "export with --size failed"

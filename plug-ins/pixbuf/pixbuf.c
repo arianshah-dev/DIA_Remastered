@@ -191,6 +191,10 @@ dia_plugin_init(PluginInfo *info)
     else {
       GSList* formats = gdk_pixbuf_get_formats ();
       GSList* sl;
+      /* On Windows the GDI+ loaders and gdk-pixbuf's own ones both offer
+       * e.g. "png", which listed every such format twice */
+      GHashTable *seen_export = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+      GHashTable *seen_import = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 
      /*
       * Instead of hard-coding capabilities, ask GdkPixbuf what's installed
@@ -198,7 +202,8 @@ dia_plugin_init(PluginInfo *info)
      for (sl = formats; sl != NULL; sl = g_slist_next (sl)) {
         GdkPixbufFormat* format = (GdkPixbufFormat*)sl->data;
 
-        if (gdk_pixbuf_format_is_writable (format)) {
+        if (gdk_pixbuf_format_is_writable (format) &&
+            g_hash_table_add (seen_export, gdk_pixbuf_format_get_name (format))) {
           DiaExportFilter* efilter = g_new0 (DiaExportFilter, 1);
           gchar* name;
 
@@ -220,6 +225,10 @@ dia_plugin_init(PluginInfo *info)
           gchar* name;
 
           name = gdk_pixbuf_format_get_name (format);
+          if (!g_hash_table_add (seen_import, g_strdup (name))) {
+            g_clear_pointer (&name, g_free);
+            continue;
+          }
           /* filter out the less useful ones to keep the total list reasonable short
            * (If anyone complains make it configurable via persistence and this default ;-)
            */
@@ -255,6 +264,8 @@ dia_plugin_init(PluginInfo *info)
         }
       }
       g_slist_free (formats);
+      g_hash_table_destroy (seen_export);
+      g_hash_table_destroy (seen_import);
     }
   }
 

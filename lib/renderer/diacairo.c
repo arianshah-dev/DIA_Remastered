@@ -61,11 +61,8 @@
 
 #include "diacairo.h"
 #include "diacairo-print.h"
+#include "message.h"
 
-#if defined CAIRO_HAS_WIN32_SURFACE && CAIRO_VERSION > 10510
-#define DIA_CAIRO_CAN_EMF 1
-#pragma message ("DiaCairo can EMF;)")
-#endif
 
 
 /* dia export funtion */
@@ -80,10 +77,9 @@ cairo_export_data (DiagramData *data,
   FILE *file;
   real width, height;
   OutputKind kind = (OutputKind) user_data;
-  /* the passed in filename is in GLib's filename encoding. On Linux everything
-   * should be fine in passing it to the C-runtime (or cairo). On win32 GLib's
-   * filename encdong is always utf-8, so another conversion is needed.
-   */
+  /* the passed in filename is in GLib's filename encoding: UTF-8 on Windows,
+   * which is also what cairo takes since 1.15.10. Older cairo versions want
+   * the system code page there. */
   gchar *filename_crt = (gchar *) filename;
 #if DIA_CAIRO_CAN_EMF
   HDC hFileDC = NULL;
@@ -93,12 +89,12 @@ cairo_export_data (DiagramData *data,
     file = g_fopen(filename, "wb"); /* "wb" for binary! */
 
     if (file == NULL) {
-      dia_context_add_message_with_errno(ctx, errno, _("Can't open output file %s."),
-					 dia_context_get_filename(ctx));
+      dia_context_add_message_with_errno (ctx, errno, _("Can't open output file %s."),
+                                          dia_message_filename (filename));
       return FALSE;
     }
     fclose (file);
-#ifdef G_OS_WIN32
+#if defined G_OS_WIN32 && CAIRO_VERSION < CAIRO_VERSION_ENCODE (1, 15, 10)
     filename_crt =  g_locale_from_utf8 (filename, -1, NULL, NULL, NULL);
     if (!filename_crt) {
       dia_context_add_message(ctx, _("Can't convert output filename '%s' to locale encoding.\n"

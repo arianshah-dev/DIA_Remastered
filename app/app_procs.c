@@ -86,33 +86,32 @@ static void             print_filters_list     (gboolean verbose);
 
 static gboolean dia_is_interactive = FALSE;
 
+/*
+ * The input's name with the extension of @format, in @outdir or else in
+ * the current folder. g_path_get_basename() knows both separators on
+ * Windows; the old code only looked for '\\' there (so "-O dir" made
+ * "dir\\D:/x/file.png"), left out the separator when the input had no
+ * extension and copied a negative length when only a folder had a dot.
+ */
 static char *
-build_output_file_name(const char *infname, const char *format, const char *outdir)
+build_output_file_name (const char *infname, const char *format, const char *outdir)
 {
-  const char *pe = strrchr(infname,'.');
-  const char *pp = strrchr(infname,G_DIR_SEPARATOR);
-  char *tmp;
-  if (!pp)
-    pp = infname;
-  else
-    pp += 1;
-  if (!pe)
-    return g_strconcat(outdir ? outdir : "", pp,".",format,NULL);
+  char *base = g_path_get_basename (infname);
+  char *dot = strrchr (base, '.');
+  char *name;
+  char *ret;
 
-  tmp = g_new0 (char, strlen (pp) + 1 + strlen (format) + 1);
-  memcpy(tmp,pp,pe-pp);
-  strcat(tmp,".");
-  strcat(tmp,format);
-
-  if (outdir) {
-    char *ret = g_strconcat(outdir, G_DIR_SEPARATOR_S, tmp, NULL);
-
-    g_clear_pointer (&tmp, g_free);
-
-    return ret;
+  if (dot && dot != base) {
+    *dot = '\0';
   }
 
-  return tmp;
+  name = g_strconcat (base, ".", format, NULL);
+  ret = outdir ? g_build_filename (outdir, name, NULL) : g_strdup (name);
+
+  g_clear_pointer (&name, g_free);
+  g_clear_pointer (&base, g_free);
+
+  return ret;
 }
 
 /* Handle the string between commas. We have either of:
