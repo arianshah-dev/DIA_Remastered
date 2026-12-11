@@ -7,9 +7,12 @@ FAILED=0
 
 set -x
 
-# TODO: can we use mktemp instead of rt.shape?
-${DIA} ${DIAGRAM} --export=rt.shape || exit 1
-xmllint --dtdvalid ${SHAPE_DTD} rt.shape || exit 2
-rm -f rt.shape
+# Export into a temporary directory: the shape export also writes an icon
+# (rt.png) next to the shape, which used to be left in the source tree
+TMPDIR=$(mktemp -d) || exit 1
+trap 'rm -rf "${TMPDIR}"' EXIT
+
+${DIA} ${DIAGRAM} --export="${TMPDIR}/rt.shape" || exit 1
+xmllint --noout --dtdvalid ${SHAPE_DTD} "${TMPDIR}/rt.shape" || exit 2
 
 exit 0

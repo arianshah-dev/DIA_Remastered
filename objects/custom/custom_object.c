@@ -109,6 +109,11 @@ struct _Custom {
   double padding;
 
   DiaTextFitting text_fitting;
+
+  /*! Whether line widths grow and shrink with the object (like a picture) */
+  gboolean scale_line_width;
+  /*! Factor applied to all line widths, calculated in custom_update_data() */
+  double line_scale;
 };
 
 
@@ -210,6 +215,11 @@ static PropDescription custom_props[] = {
   PROP_STD_FILL_COLOUR_OPTIONAL,
   PROP_STD_SHOW_BACKGROUND_OPTIONAL,
   PROP_STD_LINE_STYLE_OPTIONAL,
+  { "scale_line_width", PROP_TYPE_BOOL, PROP_FLAG_VISIBLE|PROP_FLAG_OPTIONAL,
+    N_("Scale line width with size"),
+    N_("Line widths grow and shrink with the shape, like in a picture, "
+       "instead of keeping their width. Keeps small icons from turning into blobs."),
+    NULL },
   { "flip_horizontal", PROP_TYPE_BOOL, PROP_FLAG_VISIBLE|PROP_FLAG_OPTIONAL,
     N_("Flip horizontal"), NULL, NULL },
   { "flip_vertical", PROP_TYPE_BOOL, PROP_FLAG_VISIBLE|PROP_FLAG_OPTIONAL,
@@ -229,6 +239,11 @@ static PropDescription custom_props_text[] = {
   PROP_STD_FILL_COLOUR_OPTIONAL,
   PROP_STD_SHOW_BACKGROUND_OPTIONAL,
   PROP_STD_LINE_STYLE_OPTIONAL,
+  { "scale_line_width", PROP_TYPE_BOOL, PROP_FLAG_VISIBLE|PROP_FLAG_OPTIONAL,
+    N_("Scale line width with size"),
+    N_("Line widths grow and shrink with the shape, like in a picture, "
+       "instead of keeping their width. Keeps small icons from turning into blobs."),
+    NULL },
   { "padding", PROP_TYPE_REAL, PROP_FLAG_VISIBLE | PROP_FLAG_OPTIONAL,
     N_("Text padding"), NULL, &text_padding_data },
   PROP_STD_TEXT_ALIGNMENT,
@@ -261,6 +276,7 @@ static PropOffset custom_offsets[] = {
   { "show_background", PROP_TYPE_BOOL, offsetof(Custom, show_background) },
   { "line_style", PROP_TYPE_LINESTYLE,
     offsetof(Custom, line_style), offsetof(Custom, dashlength) },
+  { "scale_line_width", PROP_TYPE_BOOL, offsetof(Custom, scale_line_width) },
   { "flip_horizontal", PROP_TYPE_BOOL, offsetof(Custom, flip_h) },
   { "flip_vertical", PROP_TYPE_BOOL, offsetof(Custom, flip_v) },
   { "subscale", PROP_TYPE_REAL, offsetof(Custom, subscale) },
@@ -275,6 +291,7 @@ static PropOffset custom_offsets_text[] = {
   { "show_background", PROP_TYPE_BOOL, offsetof(Custom, show_background) },
   { "line_style", PROP_TYPE_LINESTYLE,
     offsetof(Custom, line_style), offsetof(Custom, dashlength) },
+  { "scale_line_width", PROP_TYPE_BOOL, offsetof(Custom, scale_line_width) },
   { "flip_horizontal", PROP_TYPE_BOOL, offsetof(Custom, flip_h) },
   { "flip_vertical", PROP_TYPE_BOOL, offsetof(Custom, flip_v) },
   { "subscale", PROP_TYPE_REAL, offsetof(Custom, subscale) },
@@ -588,7 +605,7 @@ custom_distance_from (Custom *custom, Point *point)
 
   for (tmp = custom->info->display_list; tmp != NULL; tmp = tmp->next) {
     GraphicElement *el = tmp->data;
-    real line_width = el->any.s.line_width * custom->border_width;
+    real line_width = el->any.s.line_width * custom->border_width * custom->line_scale;
 
     switch (el->type) {
       case GE_LINE:
@@ -938,8 +955,13 @@ custom_draw (Custom *custom, DiaRenderer *renderer)
   }
 
   dia_renderer_set_fillstyle (renderer, DIA_FILL_STYLE_SOLID);
-  dia_renderer_set_linewidth (renderer, custom->border_width);
-  cur_line = custom->border_width;
+  dia_renderer_set_linewidth (renderer, custom->border_width * custom->line_scale);
+  /* cur_line tracks the (relative) line width of the shape's elements, not
+   * an absolute width: start with a value no element uses, so the first
+   * element always sets its width.  It used to start at border_width,
+   * which (by default 0.1) equals the very common relative width of 0.1
+   * of the network shapes -- those were drawn 10x too thick */
+  cur_line = -1.0;
   dia_renderer_set_linestyle (renderer, cur_style, custom->dashlength);
   dia_renderer_set_linecaps (renderer, cur_caps);
   dia_renderer_set_linejoin (renderer, cur_join);
@@ -1020,7 +1042,7 @@ custom_draw_element (GraphicElement *el,
   if (fabs (el->any.s.line_width - (*cur_line)) > 0.001) {
     (*cur_line) = el->any.s.line_width;
     dia_renderer_set_linewidth (renderer,
-                                custom->border_width * (*cur_line));
+                                custom->border_width * (*cur_line) * custom->line_scale);
   }
   if ((el->any.s.linecap == DIA_LINE_CAPS_DEFAULT && (*cur_caps) != DIA_LINE_CAPS_BUTT) ||
       el->any.s.linecap != (*cur_caps)) {
@@ -1313,6 +1335,74 @@ assert_boundaries(Custom *custom)
   if (custom->flip_v) custom->yscale = -custom->yscale;
 }
 
+/*
+ * The scale of the shape at its default size: what custom_update_data()
+ * calculates for a freshly created object
+ */
+static double
+custom_default_scale (ShapeInfo *info)
+{
+  double bw = info->shape_bounds.right - info->shape_bounds.left;
+  double bh = info->shape_bounds.bottom - info->shape_bounds.top;
+  double xs, ys;
+
+  if (!(bw > 0.0) || !(bh > 0.0)) {
+    return 0.0;
+  }
+
+  xs = shape_info_get_default_width (info) / bw;
+  ys = shape_info_get_default_height (info) / bh;
+
+  switch (info->aspect_type) {
+    case SHAPE_ASPECT_FIXED:
+      /* created with ANCHOR_MIDDLE: the vertical scale wins */
+      xs = ys;
+      break;
+    case SHAPE_ASPECT_RANGE:
+      if (xs / ys < info->aspect_min) {
+        xs = ys * info->aspect_min;
+      }
+      if (xs / ys > info->aspect_max) {
+        ys = xs / info->aspect_max;
+      }
+      break;
+    case SHAPE_ASPECT_FREE:
+    default:
+      break;
+  }
+
+  return sqrt (fabs (xs * ys));
+}
+
+
+/*
+ * Factor for all line widths: with scale_line_width the lines grow and
+ * shrink with the shape (relative to its default size), the same way the
+ * shape's text and rounded corners already do (see custom_transform_length())
+ */
+static double
+custom_calc_line_scale (Custom *custom)
+{
+  double reference, current, scale;
+
+  if (!custom->scale_line_width) {
+    return 1.0;
+  }
+
+  reference = custom_default_scale (custom->info);
+  current = sqrt (fabs (custom->xscale * custom->yscale));
+
+  if (!(reference > 0.0) || !(current > 0.0) || !isfinite (current)) {
+    return 1.0;
+  }
+
+  scale = current / reference;
+
+  /* keep it sane for extremely distorted objects */
+  return CLAMP (scale, 0.01, 100.0);
+}
+
+
 static void
 custom_update_data(Custom *custom, AnchorShape horiz, AnchorShape vert)
 {
@@ -1492,6 +1582,8 @@ custom_update_data(Custom *custom, AnchorShape horiz, AnchorShape vert)
     g_clear_pointer (&txs, g_free);
   }
 
+  custom->line_scale = custom_calc_line_scale (custom);
+
   for (i = 0; i < info->nconnections; i++)
     transform_coord(custom, &info->connections[i], &custom->connections[i].pos);
   elem->extra_spacing.border_trans = 0; /*custom->border_width/2; */
@@ -1514,8 +1606,8 @@ custom_update_data(Custom *custom, AnchorShape horiz, AnchorShape vert)
      * we get traces in the diagram at high zoom levels, so use something more
      * safe for the bounding box calculation
      */
-    real lwfactor = el->any.s.line_width == custom->border_width
-                  ? 1.0 : custom->border_width;
+    real lwfactor = (el->any.s.line_width == custom->border_width
+                  ? 1.0 : custom->border_width) * custom->line_scale;
 
     switch(el->type) {
     case GE_SUBSHAPE :
@@ -1741,6 +1833,12 @@ custom_create (Point   *startpoint,
 
   custom->flip_h = FALSE;
   custom->flip_v = FALSE;
+
+  /* Icons (shapes without a text box that grows with its text) scale their
+   * lines with their size.  Box-like shapes keep their line width, else
+   * boxes with more text would get thicker borders */
+  custom->scale_line_width = !(info->has_text && info->resize_with_text);
+  custom->line_scale = 1.0;
 
   if (info->has_text) {
     attributes_get_default_font(&font, &font_height);
