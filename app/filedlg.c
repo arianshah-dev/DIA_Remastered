@@ -37,6 +37,7 @@
 #include "recent_files.h"
 #include "confirm.h"
 #include "diacontext.h"
+#include "export-bitmap.h"
 
 #include "filedlg.h"
 
@@ -663,8 +664,16 @@ export_adapt_extension (const char* name, int index)
   DiaExportFilter *efilter = efilter_by_index (index, &ext);
   gchar *basename = g_path_get_basename (name);
   gchar *utf8_name = NULL;
+  char *last_ext = NULL;
 
-  if (!efilter || !ext)
+  if (!efilter && index < 0) {
+    /* "By extension": suggest the format exported last time instead of the
+     * name of the diagram itself, which would export into a .dia file */
+    last_ext = persistence_register_string ((char *) "export-extension", "png");
+    ext = last_ext;
+  }
+
+  if (!ext || !ext[0])
     utf8_name = g_filename_to_utf8 (basename, -1, NULL, NULL, NULL);
   else {
     const gchar *last_dot = strrchr(basename, '.');
@@ -678,6 +687,29 @@ export_adapt_extension (const char* name, int index)
   }
   gtk_file_chooser_set_current_name (GTK_FILE_CHOOSER (exportdlg), utf8_name);
   g_clear_pointer (&utf8_name, g_free);
+  g_clear_pointer (&basename, g_free);
+  g_clear_pointer (&last_ext, g_free);
+}
+
+
+/* Remember the extension of an export for the next suggestion */
+static void
+export_remember_extension (const char *filename)
+{
+  char *basename = g_path_get_basename (filename);
+  const char *dot = strrchr (basename, '.');
+
+  if (dot && dot != basename && dot[1] != '\0') {
+    char *utf8_ext = g_filename_to_utf8 (dot + 1, -1, NULL, NULL, NULL);
+
+    if (utf8_ext) {
+      g_free (persistence_register_string ((char *) "export-extension", "png"));
+      persistence_set_string ((char *) "export-extension", utf8_ext);
+    }
+
+    g_clear_pointer (&utf8_ext, g_free);
+  }
+
   g_clear_pointer (&basename, g_free);
 }
 
@@ -763,6 +795,30 @@ file_export_response_callback (GtkWidget *fs,
       ef = filter_guess_export_filter (filename);
     }
     if (ef) {
+      export_remember_extension (filename);
+    }
+    if (ef && dia_export_filter_is_bitmap (ef)) {
+      /* ask for the image size, like Dia 0.97 did for PNG */
+      GtkWindow *parent = gtk_window_get_transient_for (GTK_WINDOW (fs));
+      double scale = 1.0;
+
+      gtk_widget_hide (fs);
+
+      if (dia_export_bitmap_ask_scale (parent, dia->data, &scale)) {
+        DiaContext *ctx = dia_context_new (_("Export"));
+
+        g_object_ref (dia->data);
+        dia_context_set_filename (ctx, filename);
+        dia_export_bitmap_with_scale (ef,
+                                      dia->data,
+                                      ctx,
+                                      filename,
+                                      dia->filename,
+                                      scale);
+        g_object_unref (dia->data);
+        dia_context_release (ctx);
+      }
+    } else if (ef) {
       DiaContext *ctx = dia_context_new (_("Export"));
 
       g_object_ref (dia->data);

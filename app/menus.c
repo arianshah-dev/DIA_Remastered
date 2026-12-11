@@ -832,6 +832,31 @@ create_or_ref_tool_actions (void)
   return actions;
 }
 
+/*
+ * Some plug-ins put developer tools into "Debug" and "Test" menus. Those
+ * only get in the way when drawing (and some of them can't be undone), so
+ * they are only shown when DIA_DEBUG_MENU is set in the environment.
+ */
+static gboolean
+_is_developer_menu (const char *menupath)
+{
+  static int show = -1;
+
+  if (show < 0) {
+    const char *env = g_getenv ("DIA_DEBUG_MENU");
+
+    show = env != NULL && env[0] != '\0' && g_strcmp0 (env, "0") != 0;
+  }
+
+  if (show) {
+    return FALSE;
+  }
+
+  return strstr (menupath, "/Debug/") != NULL ||
+         strstr (menupath, "/Test/") != NULL;
+}
+
+
 /* initialize callbacks from plug-ins */
 static void
 add_plugin_actions (GtkUIManager *ui_manager, const gchar *base_path)
@@ -861,6 +886,10 @@ add_plugin_actions (GtkUIManager *ui_manager, const gchar *base_path)
 
     if (cbf == NULL) {
       g_warning ("missing DiaCallbackFilter instance");
+      continue;
+    }
+
+    if (cbf->menupath && _is_developer_menu (cbf->menupath)) {
       continue;
     }
 

@@ -857,6 +857,39 @@ toolbox_delete (GtkWidget *widget, GdkEvent *event, gpointer data)
 }
 
 
+/*
+ * A good first size for the main window: most of the screen, so there's
+ * room to draw, but still a window (the old 146x349 collapsed to the
+ * minimal size). Once the user moved or resized it, the remembered geometry
+ * from persistence wins.
+ */
+static void
+main_window_set_default_size (GtkWindow *window)
+{
+  GdkDisplay *display = gdk_display_get_default ();
+  GdkMonitor *monitor = NULL;
+  GdkRectangle area = { 0, 0, 1024, 768 };
+  int width, height;
+
+  if (display) {
+    monitor = gdk_display_get_primary_monitor (display);
+    if (!monitor && gdk_display_get_n_monitors (display) > 0) {
+      monitor = gdk_display_get_monitor (display, 0);
+    }
+  }
+
+  if (monitor) {
+    gdk_monitor_get_workarea (monitor, &area);
+  }
+
+  width = MAX (MIN (area.width, 1024), area.width * 4 / 5);
+  height = MAX (MIN (area.height, 700), area.height * 4 / 5);
+
+  gtk_window_set_default_size (window, width, height);
+  gtk_window_set_position (window, GTK_WIN_POS_CENTER);
+}
+
+
 /**
  * create_integrated_ui:
  *
@@ -891,7 +924,7 @@ create_integrated_ui (void)
      as it was when the application shut down                             */
   gtk_window_set_role (GTK_WINDOW (window), DIA_MAIN_WINDOW);
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 146, 349);
+  main_window_set_default_size (GTK_WINDOW (window));
 
   g_signal_connect (G_OBJECT (window), "delete_event",
 		    G_CALLBACK (toolbox_delete),

@@ -61,6 +61,7 @@ typedef struct {
   int x, y;
   int width, height;
   gboolean isopen;
+  gboolean maximized;
   GtkWindow *window;
 } PersistentWindow;
 
@@ -106,6 +107,9 @@ persistence_load_window(gchar *role, xmlNodePtr node, DiaContext *ctx)
   attr = composite_find_attribute(node, "isopen");
   if (attr != NULL)
     wininfo->isopen = data_boolean(attribute_first_data(attr), ctx);
+  attr = composite_find_attribute (node, "maximized");
+  if (attr != NULL)
+    wininfo->maximized = data_boolean (attribute_first_data (attr), ctx);
 
   g_hash_table_insert(persistent_windows, role, wininfo);
 }
@@ -379,6 +383,10 @@ persistence_save_window(gpointer key, gpointer value, gpointer data)
   data_add_int(new_attribute(window, "width"), window_pos->width, ctx);
   data_add_int(new_attribute(window, "height"), window_pos->height, ctx);
   data_add_boolean(new_attribute(window, "isopen"), window_pos->isopen, ctx);
+  /* only written when set, older versions simply ignore it */
+  if (window_pos->maximized) {
+    data_add_boolean (new_attribute (window, "maximized"), TRUE, ctx);
+  }
 
 }
 
@@ -556,8 +564,12 @@ persistence_store_window_info (GtkWindow        *window,
 {
   /* Drawable means visible & mapped, what we usually think of as open. */
   if (!isclosed) {
-    gtk_window_get_position (window, &wininfo->x, &wininfo->y);
-    gtk_window_get_size (window, &wininfo->width, &wininfo->height);
+    /* While maximized keep the normal geometry, so the window gets its old
+     * size back when it is unmaximized after a restart */
+    if (!gtk_window_is_maximized (window)) {
+      gtk_window_get_position (window, &wininfo->x, &wininfo->y);
+      gtk_window_get_size (window, &wininfo->width, &wininfo->height);
+    }
     wininfo->isopen = TRUE;
   } else {
     wininfo->isopen = FALSE;
@@ -632,6 +644,30 @@ persistence_window_configure (GtkWindow *window,
 
   persistence_update_window (window,
                              !gtk_widget_get_mapped (GTK_WIDGET (window)));
+
+  /* continue processing */
+  return FALSE;
+}
+
+
+static gboolean
+persistence_window_state (GtkWindow           *window,
+                          GdkEventWindowState *event,
+                          gpointer             data)
+{
+  const char *name = persistence_get_window_name (window);
+  PersistentWindow *wininfo;
+
+  if (name == NULL || persistent_windows == NULL ||
+      !(event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED)) {
+    return FALSE;
+  }
+
+  wininfo = g_hash_table_lookup (persistent_windows, name);
+  if (wininfo != NULL) {
+    wininfo->maximized =
+      (event->new_window_state & GDK_WINDOW_STATE_MAXIMIZED) != 0;
+  }
 
   /* continue processing */
   return FALSE;
@@ -761,6 +797,10 @@ persistence_register_window (GtkWindow *window)
       gtk_window_resize (window, wininfo->width, wininfo->height);
     }
 
+    if (wininfo->maximized) {
+      gtk_window_maximize (window);
+    }
+
     if (wininfo->isopen) {
       gtk_widget_show (GTK_WIDGET (window));
     }
@@ -777,6 +817,8 @@ persistence_register_window (GtkWindow *window)
 
   g_signal_connect (G_OBJECT (window), "configure-event",
                     G_CALLBACK (persistence_window_configure), NULL);
+  g_signal_connect (G_OBJECT (window), "window-state-event",
+                    G_CALLBACK (persistence_window_state), NULL);
   g_signal_connect (G_OBJECT (window), "map-event",
                     G_CALLBACK (persistence_window_map), NULL);
   g_signal_connect (G_OBJECT (window), "unmap-event",

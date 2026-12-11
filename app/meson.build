@@ -56,6 +56,8 @@ dia_sources = [
     'dia-page-layout.c',
     'pagesetup.c',
     'filedlg.c',
+    'export-bitmap.c',
+    'export-bitmap.h',
     'find-and-replace.c',
     'plugin-manager.c',
     'dia-diagram-properties-dialog.c',

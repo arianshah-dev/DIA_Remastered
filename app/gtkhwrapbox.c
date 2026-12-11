@@ -477,9 +477,29 @@ struct _Line
 {
   GSList  *children;
   guint16  min_size;
+  guint16  min_limit;  /* the line can't be shrunk below this */
   guint    expand : 1;
   Line    *next;
 };
+
+
+/* The smallest height the widgets of a line can live with */
+static guint
+line_min_limit (GSList *children)
+{
+  GSList *slist;
+  guint limit = 1;
+
+  for (slist = children; slist; slist = slist->next) {
+    GtkWrapBoxChild *child = slist->data;
+    GtkRequisition minimum;
+
+    gtk_widget_get_preferred_size (child->widget, &minimum, NULL);
+    limit = MAX (limit, (guint) MAX (minimum.height, 0));
+  }
+
+  return limit;
+}
 
 static void
 layout_rows (GtkWrapBox    *wbox,
@@ -509,6 +529,7 @@ layout_rows (GtkWrapBox    *wbox,
 
       line->children = slist;
       line->min_size = min_height;
+      line->min_limit = MIN (line_min_limit (slist), min_height);
       total_height += min_height;
       line->expand = vexpand;
       if (vexpand)
@@ -530,39 +551,47 @@ layout_rows (GtkWrapBox    *wbox,
   else
     shrink_height = 0;
 
-  if (1) /* reverse lines and shrink */
+  /* reverse lines */
+  {
+    Line *prev = NULL, *last = NULL;
+
+    while (line_list)
+      {
+        Line *tmp = line_list->next;
+
+        last = line_list;
+        line_list->next = prev;
+        prev = line_list;
+        line_list = tmp;
+      }
+    line_list = last;
+  }
+
+  /* Not enough room: shrink the lines, but never below what their widgets
+   * need at least. Squeezing e.g. the sheet's scrolled window below the size
+   * of its scrollbar made GTK complain (and draw garbage) when the toolbox
+   * was smaller than requested. If even the minimum doesn't fit the lines
+   * overflow at the bottom, which is cut off. */
+  if (shrink_height > 0)
     {
-      Line *prev = NULL, *last = NULL;
-      gfloat n_shrink_lines = n_lines;
+      Line *line;
+      guint shrinkable = 0;
 
-      while (line_list)
+      for (line = line_list; line; line = line->next)
+        shrinkable += line->min_size - line->min_limit;
+
+      if (shrinkable > 0)
         {
-          Line *tmp = line_list->next;
+          gdouble fract = MIN (shrink_height, shrinkable) / (gdouble) shrinkable;
 
-          if (shrink_height)
+          for (line = line_list; line; line = line->next)
             {
-              Line *line = line_list;
-              guint shrink_fract = shrink_height / n_shrink_lines + 0.5;
+              guint room = line->min_size - line->min_limit;
+              guint shrink = MIN (room, (guint) (room * fract + 0.5));
 
-              if (line->min_size > shrink_fract)
-                {
-                  shrink_height -= shrink_fract;
-                  line->min_size -= shrink_fract;
-                }
-              else
-                {
-                  shrink_height -= line->min_size - 1;
-                  line->min_size = 1;
-                }
+              line->min_size -= shrink;
             }
-          n_shrink_lines--;
-
-          last = line_list;
-          line_list->next = prev;
-          prev = line_list;
-          line_list = tmp;
         }
-      line_list = last;
     }
 
   if (n_lines)

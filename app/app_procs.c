@@ -39,6 +39,7 @@
 
 #include <glib/gstdio.h>
 
+#include "export-bitmap.h"
 #include "app_procs.h"
 #include "object.h"
 #include "commands.h"
@@ -347,7 +348,15 @@ do_convert (const char      *infname,
    * too much for it. It _must not_ be changed after initialization and there
    * are quite some filter selecting their output format by it. --hb
    */
-  if (size) {
+  if (size && dia_export_filter_is_bitmap (ef)) {
+    double scale = 1.0;
+
+    if (!dia_export_bitmap_scale_for_size (diagdata, size, &scale)) {
+      g_warning ("--size parameter '%s' not understood, expected WxH, Wx or xH",
+                 size);
+    }
+    dia_export_bitmap_with_scale (ef, diagdata, ctx, outfname, infname, scale);
+  } else if (size) {
     g_warning ("--size parameter unsupported for %s filter",
                ef->unique_name ? ef->unique_name : "selected");
     ef->export_func (diagdata, ctx, outfname, infname, ef->user_data);
@@ -653,6 +662,7 @@ app_init (int argc, char **argv)
       while (filenames[i] != NULL) {
         char *filename;
         char *testpath;
+        gboolean exists;
 
         if (g_str_has_prefix (filenames[i], "file://")) {
           filename = g_filename_from_uri (filenames[i], NULL, NULL);
@@ -678,15 +688,18 @@ app_init (int argc, char **argv)
         }
 
         /* we still have a problem here, if GLib's file name encoding would not be utf-8 */
-        if (g_file_test (testpath, G_FILE_TEST_IS_REGULAR)) {
+        exists = g_file_test (testpath, G_FILE_TEST_IS_REGULAR);
+
+        /* for absolute names testpath is filename, don't free it twice */
+        if (testpath != filename) {
+          g_clear_pointer (&testpath, g_free);
+        }
+
+        if (exists) {
           files = g_slist_append (files, filename);
         } else {
           g_printerr (_("Missing input: %s\n"), filename);
           g_clear_pointer (&filename, g_free);
-        }
-
-        if (filename != testpath) {
-          g_clear_pointer (&testpath, g_free);
         }
 
         ++i;
