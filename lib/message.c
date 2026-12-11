@@ -167,12 +167,21 @@ gtk_message_internal(const char* title, enum ShowAgainStyle showAgain,
   GtkTextBuffer *textbuffer;
   gboolean askForShowAgain = FALSE;
 
+  msg = g_strdup_vprintf (fmt, args);
+
+#ifdef G_OS_WIN32
+  /* Into the log file (%TEMP%\dia-remastered.log) as well, so that it
+   * tells what Dia showed */
+  g_message ("%s: %s", title, msg);
+#endif
+
   if (showAgain != ALWAYS_SHOW) {
     /* We persistently stored that the user has chosen to not see the
      * dialog again (whether by checking or not unchecking the box) */
     persistence_register_boolean((gchar *)title, FALSE);
     if (persistence_get_boolean((gchar *)title)) {
       /* If not showing again, just return at once */
+      g_clear_pointer (&msg, g_free);
       return;
     }
     askForShowAgain = TRUE;
@@ -181,8 +190,6 @@ gtk_message_internal(const char* title, enum ShowAgainStyle showAgain,
   if (message_hash_table == NULL) {
     message_hash_table = g_hash_table_new(g_str_hash, g_str_equal);
   }
-
-  msg = g_strdup_vprintf (fmt, args);
 
   msginfo = (DiaMessageInfo*)g_hash_table_lookup(message_hash_table, fmt);
   if (msginfo == NULL) {

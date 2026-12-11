@@ -308,6 +308,35 @@ jobs:
           $shortcut.WorkingDirectory = [Environment]::GetFolderPath("MyDocuments")
           $shortcut.Save()
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          # all windows of Dia, not only the one .NET takes for the main window
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class DiaWindows {
+            delegate bool EnumProc (IntPtr window, IntPtr data);
+            [DllImport ("user32.dll")] static extern bool EnumWindows (EnumProc proc, IntPtr data);
+            [DllImport ("user32.dll")] static extern uint GetWindowThreadProcessId (IntPtr window, out uint process);
+            [DllImport ("user32.dll")] static extern bool IsWindowVisible (IntPtr window);
+            [DllImport ("user32.dll", CharSet = CharSet.Unicode)]
+            static extern int GetWindowText (IntPtr window, StringBuilder text, int size);
+            // titles of the visible top level windows of a process, topmost first
+            public static string[] Titles (int process) {
+              var titles = new List<string> ();
+              EnumWindows ((window, data) => {
+                uint owner;
+                GetWindowThreadProcessId (window, out owner);
+                if (owner == process && IsWindowVisible (window)) {
+                  var text = new StringBuilder (512);
+                  if (GetWindowText (window, text, text.Capacity) > 0) titles.Add (text.ToString ());
+                }
+                return true;
+              }, IntPtr.Zero);
+              return titles.ToArray ();
+            }
+          }
+          "@
           function Find-Dia ($since) {
             Get-Process dia -ErrorAction SilentlyContinue |
               Where-Object { $_.StartTime -ge $since.AddSeconds(-1) } | Select-Object -First 1
@@ -392,12 +421,20 @@ jobs:
             $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
             $bmp.Save("$env:RUNNER_TEMP\dia-user-$case.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
-            $title = if ($p) { $p.Refresh(); $p.MainWindowTitle } else { "" }
-            Write-Host "--- profile ${case}: running $([bool]$p), window '$title'"
+            $titles = if ($p) { @([DiaWindows]::Titles($p.Id)) } else { @() }
+            $title = $titles | Where-Object { $_ -match "\.dia" } | Select-Object -First 1
+            Write-Host "--- profile ${case}: running $([bool]$p), windows: $(($titles | ForEach-Object { "'$_'" }) -join ', ')"
+            $others = $titles | Where-Object { $_ -notmatch "\.dia" }
+            if ($others) {
+              Write-Host "::warning title=Start like a user::${case}: also open: $($others -join ', ')"
+            }
             if ($p) {
-              # close it as a user would, Dia saves its settings then
-              $null = $p.CloseMainWindow()
-              if (-not $p.WaitForExit(30000)) {
+              # close it as a user would, window by window (a notice first),
+              # Dia saves its settings then
+              for ($i = 0; $i -lt 5 -and -not $p.HasExited; $i++) {
+                $p.Refresh(); $null = $p.CloseMainWindow(); $null = $p.WaitForExit(6000)
+              }
+              if (-not $p.HasExited) {
                 Write-Host "::error title=Start like a user::${case}: Dia did not close"; $failed = $true
                 Stop-Process -Id $p.Id -Force
               } else {

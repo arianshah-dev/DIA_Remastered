@@ -118,8 +118,9 @@ Technische Einzelheiten zu jeder Änderung stehen in der
   [Issues](https://github.com/arianshah-dev/DIA_Remastered/issues) melden,
   **nicht** beim GNOME-Projekt. Dort ist diese Ausgabe unbekannt.
 - Unter Windows schreibt Dia bei jedem Start die Datei
-  `%TEMP%\dia-remastered.log` mit Warnungen und, nach einem Absturz, der
-  Stelle, an der es passiert ist. Die Datei vom Start davor heißt
+  `%TEMP%\dia-remastered.log` mit Warnungen, dem Text jeder Meldung, die
+  Dia angezeigt hat, und, nach einem Absturz, der Stelle, an der es
+  passiert ist. Die Datei vom Start davor heißt
   `dia-remastered-previous.log`. Bitte legen Sie sie einem Fehlerbericht
   bei (im Explorer `%TEMP%` in die Adresszeile eingeben). Der eigene
   Benutzerordner steht darin als `%USERPROFILE%`, ohne Benutzernamen.
