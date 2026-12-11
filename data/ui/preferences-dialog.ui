@@ -91,6 +91,20 @@
     <property name="step-increment">1</property>
     <property name="page-increment">10</property>
   </object>
+  <object class="GtkAdjustment" id="ui_scroll_speed_adj">
+    <property name="lower">10</property>
+    <property name="upper">1000</property>
+    <property name="value">100</property>
+    <property name="step-increment">10</property>
+    <property name="page-increment">50</property>
+  </object>
+  <object class="GtkAdjustment" id="ui_zoom_speed_adj">
+    <property name="lower">10</property>
+    <property name="upper">1000</property>
+    <property name="value">100</property>
+    <property name="step-increment">10</property>
+    <property name="page-increment">50</property>
+  </object>
   <object class="GtkAdjustment" id="ui_undo_spin_adj">
     <property name="upper">100000000</property>
     <property name="value">15</property>
@@ -144,7 +158,7 @@
         <property name="hexpand">True</property>
         <property name="orientation">vertical</property>
         <child>
-          <!-- n-columns=2 n-rows=10 -->
+          <!-- n-columns=2 n-rows=12 -->
           <object class="GtkGrid" id="table1">
             <property name="visible">True</property>
             <property name="can-focus">False</property>
@@ -310,6 +324,64 @@
               </packing>
             </child>
             <child>
+              <object class="GtkLabel" id="ui_scroll_speed_lbl">
+                <property name="visible">True</property>
+                <property name="can-focus">False</property>
+                <property name="hexpand">True</property>
+                <property name="label" translatable="yes">Scroll speed (mouse wheel/touchpad) in %</property>
+                <property name="use-underline">True</property>
+                <property name="mnemonic-widget">ui_scroll_speed</property>
+                <property name="xalign">0</property>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">7</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkSpinButton" id="ui_scroll_speed">
+                <property name="visible">True</property>
+                <property name="can-focus">True</property>
+                <property name="tooltip-text" translatable="yes">How far one notch of the mouse wheel (or a touchpad swipe) scrolls the diagram</property>
+                <property name="adjustment">ui_scroll_speed_adj</property>
+                <property name="numeric">True</property>
+                <signal name="value-changed" handler="ui_scroll_speed_changed" swapped="no"/>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">7</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel" id="ui_zoom_speed_lbl">
+                <property name="visible">True</property>
+                <property name="can-focus">False</property>
+                <property name="hexpand">True</property>
+                <property name="label" translatable="yes">Zoom speed (Ctrl+wheel/pinch) in %</property>
+                <property name="use-underline">True</property>
+                <property name="mnemonic-widget">ui_zoom_speed</property>
+                <property name="xalign">0</property>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">8</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkSpinButton" id="ui_zoom_speed">
+                <property name="visible">True</property>
+                <property name="can-focus">True</property>
+                <property name="tooltip-text" translatable="yes">How much one notch of the mouse wheel with Ctrl held (or a touchpad pinch) zooms</property>
+                <property name="adjustment">ui_zoom_speed_adj</property>
+                <property name="numeric">True</property>
+                <signal name="value-changed" handler="ui_zoom_speed_changed" swapped="no"/>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">8</property>
+              </packing>
+            </child>
+            <child>
               <object class="GtkLabel" id="label11">
                 <property name="visible">True</property>
                 <property name="can-focus">False</property>
@@ -324,7 +396,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">7</property>
+                <property name="top-attach">9</property>
                 <property name="width">2</property>
               </packing>
             </child>
@@ -341,7 +413,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">8</property>
+                <property name="top-attach">10</property>
                 <property name="width">2</property>
               </packing>
             </child>
@@ -358,7 +430,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">11</property>
                 <property name="width">2</property>
               </packing>
             </child>

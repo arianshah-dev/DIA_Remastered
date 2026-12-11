@@ -737,6 +737,15 @@ ddisplay_zoom_centered (DDisplay *ddisp, Point *point, double magnify)
 
   visible = &ddisp->visible;
 
+  /* Don't overshoot the zoom limits: ddisplay_set_origo() would clamp the
+   * zoom factor afterwards, but the new origin calculated here would no
+   * longer match and the view jumped away from the pointer */
+  if (ddisp->zoom_factor * magnify > DDISPLAY_MAX_ZOOM) {
+    magnify = DDISPLAY_MAX_ZOOM / ddisp->zoom_factor;
+  } else if (ddisp->zoom_factor * magnify < DDISPLAY_MIN_ZOOM) {
+    magnify = DDISPLAY_MIN_ZOOM / ddisp->zoom_factor;
+  }
+
   /* calculate cursor position ratios */
   rx = (point->x-visible->left)/(visible->right - visible->left);
   ry = (point->y-visible->top)/(visible->bottom - visible->top);
@@ -971,6 +980,122 @@ ddisplay_scroll_right (DDisplay *ddisp)
   delta.y = 0;
 
   ddisplay_scroll (ddisp, &delta);
+}
+
+
+/**
+ * ddisplay_scroll_pixels:
+ * @ddisp: the #DDisplay
+ * @dx: horizontal distance in (screen) pixels
+ * @dy: vertical distance in (screen) pixels
+ *
+ * Scroll the display by a distance given in pixels, so the speed
+ * doesn't depend on the zoom level.
+ *
+ * Returns: %TRUE if the display scrolled
+ */
+gboolean
+ddisplay_scroll_pixels (DDisplay *ddisp, double dx, double dy)
+{
+  Point delta;
+
+  delta.x = ddisplay_untransform_length (ddisp, dx);
+  delta.y = ddisplay_untransform_length (ddisp, dy);
+
+  if (delta.x == 0.0 && delta.y == 0.0) {
+    return FALSE;
+  }
+
+  return ddisplay_scroll (ddisp, &delta);
+}
+
+
+/*
+ * The distance (in pixels) one notch of a mouse wheel scrolls.
+ *
+ * This is the same as #GtkScrolledWindow does: (page size)^(2/3), but
+ * never more than half a page.  For an 800 pixel high view a notch scrolls
+ * ~86 pixels (Dia used to scroll a quarter of the view, i.e. 200 pixels).
+ *
+ * Smooth scroll events (touchpads, high resolution wheels) deliver
+ * fractions of a notch and are scaled with the same unit, so a touchpad
+ * no longer "flies" over the diagram.
+ */
+static double
+ddisplay_scroll_unit (DDisplay *ddisp, GtkOrientation orientation)
+{
+  double speed = CLAMP (prefs.scroll_speed, 10, 1000) / 100.0;
+#ifdef GDK_WINDOWING_QUARTZ
+  /* deltas are already in pixels on macOS, see gtkscrolledwindow.c */
+  return speed;
+#else
+  GtkAllocation alloc;
+  double page;
+
+  gtk_widget_get_allocation (ddisp->canvas, &alloc);
+  page = orientation == GTK_ORIENTATION_HORIZONTAL ? alloc.width : alloc.height;
+  page = MAX (page, 1.0);
+
+  return MIN (pow (page, 2.0 / 3.0), page / 2.0) * speed;
+#endif
+}
+
+
+/**
+ * ddisplay_scroll_wheel:
+ * @ddisp: the #DDisplay
+ * @steps_x: horizontal amount in wheel notches (may be fractional)
+ * @steps_y: vertical amount in wheel notches (may be fractional)
+ *
+ * Scroll for a (mouse wheel / touchpad) scroll event
+ *
+ * Returns: %TRUE if the display scrolled
+ */
+gboolean
+ddisplay_scroll_wheel (DDisplay *ddisp, double steps_x, double steps_y)
+{
+  return ddisplay_scroll_pixels (ddisp,
+                                 steps_x * ddisplay_scroll_unit (ddisp, GTK_ORIENTATION_HORIZONTAL),
+                                 steps_y * ddisplay_scroll_unit (ddisp, GTK_ORIENTATION_VERTICAL));
+}
+
+
+/* 2^(1/8): eight wheel notches double (or half) the zoom */
+#define WHEEL_ZOOM_STEP 1.0905077326652577
+
+
+/**
+ * ddisplay_zoom_wheel:
+ * @ddisp: the #DDisplay
+ * @x: pointer position (window coordinates)
+ * @y: pointer position (window coordinates)
+ * @steps: amount in wheel notches (may be fractional), positive values
+ *         zoom out
+ *
+ * Zoom for a (ctrl + mouse wheel / touchpad) scroll event, keeping the
+ * point under the pointer in place.
+ *
+ * The zoom changes proportional to @steps: touchpads (and Windows' pinch
+ * emulation) send many small fractional steps, each of which used to zoom
+ * a full step.
+ */
+void
+ddisplay_zoom_wheel (DDisplay *ddisp, double x, double y, double steps)
+{
+  Point middle;
+  double speed = CLAMP (prefs.zoom_speed, 10, 1000) / 100.0;
+  double magnify;
+
+  if (steps == 0.0) {
+    return;
+  }
+
+  /* don't let a single (bogus) event zoom by more than four notches */
+  steps = CLAMP (steps * speed, -4.0, 4.0);
+  magnify = pow (WHEEL_ZOOM_STEP, -steps);
+
+  ddisplay_untransform_coords (ddisp, (int) x, (int) y, &middle.x, &middle.y);
+  ddisplay_zoom_centered (ddisp, &middle, magnify);
 }
 
 

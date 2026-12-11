@@ -119,6 +119,9 @@ struct _DDisplay {
   gboolean is_dragging_new_guideline;
   gdouble dragged_new_guideline_position;
   GtkOrientation dragged_new_guideline_orientation;
+
+  /* zoom_factor when the current touchpad pinch gesture started */
+  double pinch_start_zoom;
 };
 
 extern GdkCursor *default_cursor;
@@ -194,6 +197,16 @@ void display_rulers_hide (DDisplay *ddisp);
 void ddisplay_update_rulers (DDisplay *ddisp, const DiaRectangle *extents, const DiaRectangle *visible);
 
 gboolean ddisplay_scroll(DDisplay *ddisp, Point *delta);
+gboolean ddisplay_scroll_pixels           (DDisplay *ddisp,
+                                           double    dx,
+                                           double    dy);
+gboolean ddisplay_scroll_wheel            (DDisplay *ddisp,
+                                           double    steps_x,
+                                           double    steps_y);
+void     ddisplay_zoom_wheel              (DDisplay *ddisp,
+                                           double    x,
+                                           double    y,
+                                           double    steps);
 gboolean ddisplay_autoscroll(DDisplay *ddisp, int x, int y);
 void ddisplay_scroll_up(DDisplay *ddisp);
 void ddisplay_scroll_down(DDisplay *ddisp);

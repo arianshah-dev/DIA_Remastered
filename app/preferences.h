@@ -78,6 +78,9 @@ struct DiaPreferences {
   int guides_visible;   /** Whether guides are visible. */
   int guides_snap;      /** Whether to snap to guides. */
   guint snap_distance;  /** The snapping distance for guides. */
+
+  int scroll_speed;     /** Mouse wheel/touchpad scroll speed in percent */
+  int zoom_speed;       /** Ctrl+wheel/touchpad zoom speed in percent */
 };
 
 extern struct DiaPreferences prefs;

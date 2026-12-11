@@ -174,6 +174,24 @@ ui_snap_distance_changed (GtkSpinButton *spin,
 
 
 static void
+ui_scroll_speed_changed (GtkSpinButton *spin,
+                         gpointer       data)
+{
+  prefs.scroll_speed = gtk_spin_button_get_value (spin);
+  persistence_set_integer ("scroll_speed", prefs.scroll_speed);
+}
+
+
+static void
+ui_zoom_speed_changed (GtkSpinButton *spin,
+                       gpointer       data)
+{
+  prefs.zoom_speed = gtk_spin_button_get_value (spin);
+  persistence_set_integer ("zoom_speed", prefs.zoom_speed);
+}
+
+
+static void
 update_floating_toolbox (void)
 {
   if (!app_is_interactive ()) {
@@ -417,7 +435,7 @@ vd_guide_visible_toggled (GtkCheckButton *check,
                           gpointer        data)
 {
   prefs.guides_visible = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (check));
-  persistence_set_boolean ("show_guides", prefs.guides_snap);
+  persistence_set_boolean ("show_guides", prefs.guides_visible);
 }
 
 
@@ -725,6 +743,8 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
   GtkWidget *ui_length_unit;
   GtkWidget *ui_font_unit;
   GtkAdjustment *ui_snap_distance_adj;
+  GtkAdjustment *ui_scroll_speed_adj;
+  GtkAdjustment *ui_zoom_speed_adj;
   GtkWidget *ui_menubar;
   GtkWidget *ui_toolbox_above;
   GtkWidget *dd_portrait;
@@ -795,6 +815,8 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
                    "ui_length_unit", &ui_length_unit,
                    "ui_font_unit", &ui_font_unit,
                    "ui_snap_distance_adj", &ui_snap_distance_adj,
+                   "ui_scroll_speed_adj", &ui_scroll_speed_adj,
+                   "ui_zoom_speed_adj", &ui_zoom_speed_adj,
                    "ui_menubar", &ui_menubar,
                    "ui_toolbox_above", &ui_toolbox_above,
                    /* Diagram Defaults */
@@ -880,6 +902,8 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
   find_unit.to_set = prefs_get_fontsize_unit ();
   gtk_tree_model_foreach (GTK_TREE_MODEL (units), set_current_unit, &find_unit);
   gtk_adjustment_set_value (ui_snap_distance_adj, prefs.snap_distance);
+  gtk_adjustment_set_value (ui_scroll_speed_adj, prefs.scroll_speed);
+  gtk_adjustment_set_value (ui_zoom_speed_adj, prefs.zoom_speed);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (ui_menubar),
                                 prefs.new_view.use_menu_bar);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (ui_toolbox_above),
@@ -913,7 +937,7 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
   dia_colour_selector_set_colour (DIA_COLOUR_SELECTOR (vd_pb_colour),
                                   &prefs.new_diagram.pagebreak_color);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (vd_pb_solid),
-                                prefs.pagebreak.visible);
+                                prefs.pagebreak.solid);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (vd_guide_visible),
                                 prefs.guides_visible);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (vd_guide_snap),
@@ -983,6 +1007,8 @@ dia_preferences_dialog_init (DiaPreferencesDialog *self)
                        "ui_length_unit_changed", G_CALLBACK (ui_length_unit_changed),
                        "ui_font_unit_changed", G_CALLBACK (ui_font_unit_changed),
                        "ui_snap_distance_changed", G_CALLBACK (ui_snap_distance_changed),
+                       "ui_scroll_speed_changed", G_CALLBACK (ui_scroll_speed_changed),
+                       "ui_zoom_speed_changed", G_CALLBACK (ui_zoom_speed_changed),
                        "ui_menubar_toggled", G_CALLBACK (ui_menubar_toggled),
                        "ui_toolbox_above_toggled", G_CALLBACK (ui_toolbox_above_toggled),
                        /* Diagram Defaults */
@@ -1064,6 +1090,8 @@ dia_preferences_init (void)
   prefs_set_length_unit (g_enum_get_value_by_nick (unit_class, persistence_register_string ("length-unit", "centimetre"))->value);
   prefs_set_fontsize_unit (g_enum_get_value_by_nick (unit_class, persistence_register_string ("font-unit", "point"))->value);
   prefs.snap_distance = persistence_register_integer ("snap_distance", 10);
+  prefs.scroll_speed = persistence_register_integer ("scroll_speed", 100);
+  prefs.zoom_speed = persistence_register_integer ("zoom_speed", 100);
   prefs.new_view.use_menu_bar = persistence_register_boolean ("use_menu_bar", TRUE);
   prefs.toolbox_on_top = persistence_register_boolean ("toolbox_on_top", FALSE);
 
@@ -1096,10 +1124,12 @@ dia_preferences_init (void)
   prefs.new_diagram.grid_color = *persistence_register_color ("grid_colour", &grid_bg);
   prefs.grid.major_lines = persistence_register_integer ("grid_major", 5);
   prefs.grid.dynamic = persistence_register_boolean ("grid_dynamic", TRUE);
-  prefs.grid.x = persistence_register_integer ("grid_x", 1);
-  prefs.grid.y = persistence_register_integer ("grid_y", 1);
-  prefs.grid.vis_x = persistence_register_real ("grid_vis_x", 1);
-  prefs.grid.vis_y = persistence_register_real ("grid_vis_y", 1);
+  /* grid_x/y are reals, grid_vis_x/y integers: these used to be registered
+   * with the wrong types, so they were never saved */
+  prefs.grid.x = persistence_register_real ("grid_x", 1.0);
+  prefs.grid.y = persistence_register_real ("grid_y", 1.0);
+  prefs.grid.vis_x = persistence_register_integer ("grid_vis_x", 1);
+  prefs.grid.vis_y = persistence_register_integer ("grid_vis_y", 1);
   prefs.grid.hex = persistence_register_boolean ("grid_hex", FALSE);
   prefs.grid.hex_size = persistence_register_real ("grid_hex_size", 1);
 }

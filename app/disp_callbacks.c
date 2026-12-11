@@ -719,6 +719,120 @@ hold_timeout_handler(gpointer data)
 }
 
 
+/*
+ * Mouse wheel and touchpad scrolling
+ *
+ * The canvas asks for smooth scroll events, so we get the precise deltas
+ * of touchpads and high resolution wheels (in units of wheel notches).
+ * Those used to be applied as diagram centimetres, which made the speed
+ * depend on the zoom level: when zoomed in a touchpad swipe flung the view
+ * far away.  Ctrl + scroll zoomed a full step for every tiny touchpad
+ * event, so a pinch (Windows sends pinches as ctrl + wheel) zoomed way too
+ * far as well.
+ *
+ * Now both scrolling and zooming are proportional to the delta and
+ * independent of the zoom level.
+ */
+static gboolean
+ddisplay_scroll_event (DDisplay *ddisp, GdkEvent *event)
+{
+  GdkModifierType state = 0;
+  GdkScrollDirection direction;
+  double x = 0.0, y = 0.0;
+  double dx = 0.0, dy = 0.0;
+
+  gdk_event_get_state (event, &state);
+  gdk_event_get_coords (event, &x, &y);
+
+  if (gdk_event_get_scroll_direction (event, &direction)) {
+    /* We get smooth events for wheels that also send these, skip the
+     * emulated copies to not scroll twice */
+    if (gdk_event_get_pointer_emulated (event)) {
+      return TRUE;
+    }
+
+    switch (direction) {
+      case GDK_SCROLL_UP:
+        dy = -1.0;
+        break;
+      case GDK_SCROLL_DOWN:
+        dy = 1.0;
+        break;
+      case GDK_SCROLL_LEFT:
+        dx = -1.0;
+        break;
+      case GDK_SCROLL_RIGHT:
+        dx = 1.0;
+        break;
+      case GDK_SCROLL_SMOOTH:
+      default:
+        return TRUE;
+    }
+  } else if (!gdk_event_get_scroll_deltas (event, &dx, &dy)) {
+    return FALSE;
+  }
+
+  if (dx == 0.0 && dy == 0.0) {
+    /* e.g. the end of a (kinetic) touchpad scroll */
+    return TRUE;
+  }
+
+  if (state & GDK_CONTROL_MASK) {
+    ddisplay_zoom_wheel (ddisp, x, y, dy);
+  } else {
+    if ((state & GDK_SHIFT_MASK) && dx == 0.0) {
+      /* shift + wheel scrolls horizontally */
+      dx = dy;
+      dy = 0.0;
+    }
+    ddisplay_scroll_wheel (ddisp, dx, dy);
+  }
+
+  ddisplay_flush (ddisp);
+
+  return TRUE;
+}
+
+
+/* Touchpad pinch gestures (Wayland, X11 with libinput): zoom and pan */
+static gboolean
+ddisplay_pinch_event (DDisplay *ddisp, GdkEventTouchpadPinch *pinch)
+{
+  Point middle;
+
+  switch (pinch->phase) {
+    case GDK_TOUCHPAD_GESTURE_PHASE_BEGIN:
+      ddisp->pinch_start_zoom = ddisp->zoom_factor;
+      break;
+    case GDK_TOUCHPAD_GESTURE_PHASE_UPDATE:
+      if (ddisp->pinch_start_zoom <= 0.0) {
+        ddisp->pinch_start_zoom = ddisp->zoom_factor;
+      }
+      /* follow the fingers */
+      ddisplay_scroll_pixels (ddisp, -pinch->dx, -pinch->dy);
+      if (pinch->scale > 0.0) {
+        ddisplay_untransform_coords (ddisp,
+                                     (int) pinch->x,
+                                     (int) pinch->y,
+                                     &middle.x,
+                                     &middle.y);
+        ddisplay_zoom_centered (ddisp,
+                                &middle,
+                                ddisp->pinch_start_zoom * pinch->scale / ddisp->zoom_factor);
+      }
+      ddisplay_flush (ddisp);
+      break;
+    case GDK_TOUCHPAD_GESTURE_PHASE_END:
+    case GDK_TOUCHPAD_GESTURE_PHASE_CANCEL:
+    default:
+      ddisp->pinch_start_zoom = 0.0;
+      break;
+  }
+
+  return TRUE;
+}
+
+
 /**
  * ddisplay_canvas_events:
  * @canvas: the canvas
@@ -743,13 +857,9 @@ ddisplay_canvas_events (GtkWidget *canvas,
   Focus *focus;
   DiaObject *obj;
   DiaRectangle *visible;
-  Point middle;
   int return_val;
   int key_handled;
   int im_context_used;
-  gdouble x, y;
-  Point delta = { 0.0, 0.0 };
-  GdkScrollDirection direction;
   static gboolean moving = FALSE;
 
   return_val = FALSE;
@@ -760,66 +870,11 @@ ddisplay_canvas_events (GtkWidget *canvas,
 
   switch (event->type) {
     case GDK_SCROLL:
+      return_val = ddisplay_scroll_event (ddisp, event);
+      break;
 
-      tmask = 0;
-      gdk_event_get_state(event, &tmask);
-      gdk_event_get_coords(event, &x, &y);
-
-      if (gdk_event_get_scroll_direction (event, &direction)) {
-        switch (direction) {
-        case GDK_SCROLL_UP:
-          if (tmask & GDK_SHIFT_MASK) {
-            ddisplay_scroll_left(ddisp);
-          } else if (tmask & GDK_CONTROL_MASK) {
-            ddisplay_untransform_coords(ddisp, (int)x, (int)y, &middle.x, &middle.y);
-            /* zooming with the wheel in small steps 1^(1/8) */
-            ddisplay_zoom_centered(ddisp, &middle, 1.090508);
-          } else {
-            ddisplay_scroll_up (ddisp);
-          }
-          break;
-        case GDK_SCROLL_DOWN:
-          if (tmask & GDK_SHIFT_MASK) {
-            ddisplay_scroll_right (ddisp);
-          } else if (tmask & GDK_CONTROL_MASK) {
-            ddisplay_untransform_coords (ddisp,
-                                         (int) x,
-                                         (int) y,
-                                         &middle.x,
-                                         &middle.y);
-            /* zooming with the wheel in small steps 1/(1^(1/8)) */
-            ddisplay_zoom_centered (ddisp, &middle, 0.917004);
-          } else {
-            ddisplay_scroll_down (ddisp);
-          }
-          break;
-        case GDK_SCROLL_LEFT:
-          ddisplay_scroll_left (ddisp);
-          break;
-        case GDK_SCROLL_RIGHT:
-          ddisplay_scroll_right (ddisp);
-          break;
-        case GDK_SCROLL_SMOOTH:
-          /* shouldn't happen with gdk_event_get_scroll_direction() */
-          break;
-        default:
-          break;
-        }
-      } else if (gdk_event_get_scroll_deltas (event, &delta.x, &delta.y)) {
-        if (tmask & GDK_CONTROL_MASK) {
-          ddisplay_untransform_coords (ddisp, (int)x, (int)y, &middle.x, &middle.y);
-          /* zooming with the wheel in small steps 1^(1/8) */
-          if (delta.y > 0) {
-            ddisplay_zoom_centered (ddisp, &middle, 0.917004);
-          } else {
-            ddisplay_zoom_centered (ddisp, &middle, 1.090508);
-          }
-        } else {
-          ddisplay_scroll (ddisp, &delta);
-        }
-      }
-
-      ddisplay_flush (ddisp);
+    case GDK_TOUCHPAD_PINCH:
+      return_val = ddisplay_pinch_event (ddisp, (GdkEventTouchpadPinch *) event);
       break;
 
     case GDK_FOCUS_CHANGE: {
@@ -1172,7 +1227,6 @@ ddisplay_canvas_events (GtkWidget *canvas,
     case GDK_TOUCH_END:
     case GDK_TOUCH_CANCEL:
     case GDK_TOUCHPAD_SWIPE:
-    case GDK_TOUCHPAD_PINCH:
     case GDK_PAD_BUTTON_PRESS:
     case GDK_PAD_BUTTON_RELEASE:
     case GDK_PAD_RING:
