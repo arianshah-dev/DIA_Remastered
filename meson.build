@@ -22,7 +22,9 @@ libxml_dep  = dependency('libxml-2.0', version: '>= 2.14.0')
 gmodule_dep = dependency('gmodule-2.0')
 libcairo_dep = dependency('cairo')
 graphene_dep = dependency('graphene-1.0', version: '>= 1.10')
-xpm_dep = dependency('xpm-pixbuf')
+# xpm-pixbuf is normally found on the system or fetched as a subproject,
+# without network access we fall back to a small in-tree copy (see below)
+xpm_dep = dependency('xpm-pixbuf', required: false, allow_fallback: true)
 
 # Not required since not all platforms ship a separate libm.
 libm_dep = cc.find_library('m', required: false)
@@ -49,6 +51,16 @@ endif
 # Optional deps
 libpoppler_dep = dependency('poppler', version: '> 21.03.0', required: false)
 libpopplercpp_dep = dependency('poppler-cpp', required: false)
+# The PDF import uses Poppler's internal (unstable) API, most distributions
+# don't ship those headers, so check for them rather than failing the build
+if libpoppler_dep.found() and libpopplercpp_dep.found()
+    cpp = meson.get_compiler('cpp')
+    if not cpp.has_header('poppler/OutputDev.h', dependencies: libpoppler_dep)
+        message('Poppler found, but without its unstable API headers: PDF import disabled')
+        libpoppler_dep = dependency('', required: false)
+        libpopplercpp_dep = dependency('', required: false)
+    endif
+endif
 conf.set('HAVE_POPPLER', libpoppler_dep.found() and libpopplercpp_dep.found())
 libemf_dep = cc.find_library('EMF', required: false)
 conf.set('HAVE_LIBEMF', libemf_dep.found())
@@ -164,6 +176,10 @@ endif
 meson.add_devenv(run_env)
 
 subdir('po')
+if not xpm_dep.found()
+    message('xpm-pixbuf not available, using the in-tree fallback')
+    subdir('lib/compat/xpm-pixbuf')
+endif
 subdir('lib')
 subdir('objects')
 subdir('app')
