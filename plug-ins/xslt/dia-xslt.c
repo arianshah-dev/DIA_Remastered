@@ -345,7 +345,10 @@ out:
   g_clear_object (&config_dir);
   g_clear_object (&config_file);
 
-  xmlCleanupParser ();
+  /* No xmlCleanupParser () here: it tears down libxml2's global state,
+   * which Dia and the other plug-ins still use.  On Windows it deletes
+   * the lock of the string dictionary, so freeing any document that was
+   * read before (such as pluginrc) crashed Dia at startup. */
 
   return result;
 }
@@ -597,7 +600,8 @@ out:
   g_clear_pointer (&res, xmlFreeDoc);
   g_clear_pointer (&out_buf, xmlOutputBufferClose);
 
-  xsltCleanupGlobals ();
+  /* No xsltCleanupGlobals () here either: global cleanup belongs at exit
+   * only, never in the middle of a running program. */
 }
 
 

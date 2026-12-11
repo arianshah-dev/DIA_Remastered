@@ -334,13 +334,23 @@ jobs:
           } catch {
             Write-Host "::warning title=Start like a user::Dia 0.97.2 not installed: $_"
           }
-          foreach ($case in "new", "real-0.97", "dia-0.97", "again-scale-2") {
+          # "new-again" is the second start with the new profile: Dia wrote
+          # its pluginrc when it was closed, and reads it now.
+          foreach ($case in "new", "new-again", "real-0.97", "dia-0.97", "again-scale-2") {
             if ($case -eq "real-0.97" -and -not $old) { continue }
             $before = Get-Date
-            if ($case -eq "new") {
+            if ($case -like "new*") {
               $profileDir = Join-Path $env:RUNNER_TEMP "Benutzer\Jürgen Müller"
-              Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
-              New-Item -ItemType Directory $profileDir | Out-Null
+              if ($case -eq "new") {
+                Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
+                New-Item -ItemType Directory $profileDir | Out-Null
+              } else {
+                $rc = Join-Path $profileDir ".dia\pluginrc"
+                Write-Host "pluginrc from the first start: $(Test-Path $rc)"
+                if (-not (Test-Path $rc)) {
+                  Write-Host "::error title=Start like a user::new: Dia wrote no pluginrc on closing"; $failed = $true
+                }
+              }
               $savedProfile, $savedHome = $env:USERPROFILE, $env:HOME
               $env:USERPROFILE = $env:HOME = $profileDir
               Start-Process -FilePath $lnk

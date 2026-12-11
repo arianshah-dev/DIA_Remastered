@@ -91,7 +91,14 @@ benutzen dieselben Einstellungen und eigenen Objektbögen in
   Umleitungen an, und `dia -t png -O Ordner …` schreibt in den angegebenen
   Ordner.
 - Windows: Stürzt Dia ab, verschwindet das Fenster nicht mehr kommentarlos.
-  Eine Meldung nennt die Logdatei mit den Einzelheiten.
+  Eine Meldung nennt den Fehler und die Logdatei mit den Einzelheiten. Den
+  Text der Meldung kann man markieren und kopieren. Fehlt ein Teil von Dia
+  (etwa weil ein Virenscanner ein Plug-in blockiert), sagt Dia das beim
+  Start, statt sich still zu beenden.
+- Windows: Dia verschwand nach dem Startbild wieder, sobald im Ordner `.dia`
+  die Datei `pluginrc` lag, also ab dem zweiten Start und mit den
+  Einstellungen von Dia 0.97 sofort. Das XSLT-Plug-in gab beim Laden Daten
+  frei, die Dia danach noch brauchte.
 - Das Handbuch ist dabei: *Hilfe → Hilfe* (F1) öffnet es auf Deutsch (oder
   Englisch, Französisch, Baskisch, je nach Sprache von Windows), auch wenn
   der Windows-Benutzername Umlaute enthält.
