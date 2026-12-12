@@ -107,12 +107,18 @@ jobs:
       - name: Optional packages
         run: pacman -S --noconfirm --needed "${MINGW_PACKAGE_PREFIX}-gtk-update-icon-cache" || true
 
+      # A release (tag v0.98.0-1) is named after its tag, every other
+      # build after the number of its run (0.98.0-r16)
       - name: Version
         run: |
           git status --short | head -20
           base=$(sed -n "s/^ *version: '\([0-9.]*\)'.*/\1/p" meson.build | head -1)
-          echo "DIA_VERSION=${base}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
-          echo "Dia Remastered ${base}-r${GITHUB_RUN_NUMBER}"
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            *) version="${base}-r${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "DIA_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "Dia Remastered ${version}"
 
       - name: Configure
         run: |
@@ -521,8 +527,28 @@ jobs:
           mv "$portable" "Dia Remastered"
           zip -qr9 "$portable.zip" "Dia Remastered"
 
+      - name: Release name
+        run: echo "RELEASE_NAME=Dia Remastered ${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
       - uses: softprops/action-gh-release@v2
         with:
+          name: ${{ env.RELEASE_NAME }}
+          body: |
+            Dia Remastered für Windows 10 und 11 (64 Bit).
+
+            - **Dia-Remastered-…-setup-x64.exe**: Installationsprogramm, braucht keine
+              Administratorrechte. Einfach über eine vorhandene Installation installieren,
+              die Einstellungen bleiben erhalten. Ein altes Dia 0.97 kann daneben
+              installiert bleiben.
+            - **Dia-Remastered-…-portable-x64.zip**: ohne Installation. Entpacken und
+              `Dia Remastered\bin\dia.exe` starten.
+
+            Das Installationsprogramm ist nicht signiert. Zeigt Windows „Der Computer wurde
+            durch Windows geschützt", auf „Weitere Informationen" und dann auf „Trotzdem
+            ausführen" klicken.
+
+            Was anders ist als in Dia 0.97.2, steht in der
+            [Beschreibung](https://github.com/arianshah-dev/DIA_Remastered#readme).
           files: |
             artifacts/Dia-Remastered-*-setup-x64/*.exe
             artifacts/Dia-Remastered-*-portable-x64.zip
